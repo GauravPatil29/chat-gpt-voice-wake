@@ -7,3 +7,6 @@ Install JDK 17, Android SDK platform 35/build tools 35.0.0 and Gradle 8.9. Set A
 
 ## Manual test checklist
 Grant microphone and notifications, test a phrase, verify nonmatching speech does not trigger, test stop, deny permissions, test with ChatGPT absent, test screen off and locked, test battery consumption, test notification fallback, and test repeated start/stop. For v1.1 also test two or more background wake detections, overlay permission denied/granted, voice sessions longer than 30 seconds, and stop during cooldown. Microphone contention handling is heuristic, not a guarantee of exclusive microphone access.
+
+## v1.2
+When unlocked and overlay access is granted, show a temporary visible, tappable overlay before requesting ChatGPT launch. Resolve exported VOICE_COMMAND or ASSIST activities, otherwise use the launcher. Keep notification fallback because Android may silently deny activity starts. No private ChatGPT entry points or lock-screen bypass. Device validation pending.
