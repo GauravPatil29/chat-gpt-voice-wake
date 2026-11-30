@@ -8,8 +8,15 @@ import android.util.Log;
 import java.util.*;
 
 public class WakeService extends Service {
+ static boolean running;
  private final Handler handler=new Handler(Looper.getMainLooper());
  private SpeechRecognizer recognizer;
+ private OfflineWakeEngine offline;
+ private boolean preferOffline,eco,waitingShizuku;
+ private int graceSeconds;
+ private String lastStatus="";
+ private final rikka.shizuku.Shizuku.OnBinderReceivedListener binderReceived=()->handler.post(()->{if(active&&waitingShizuku&&AssistantLauncher.ready()){log("Shizuku reconnected");waitingShizuku=false;schedule(0);}});
+ private final rikka.shizuku.Shizuku.OnBinderDeadListener binderDead=()->handler.post(()->{if(active&&!test)log("Shizuku binder disconnected; next recognition cycle checks authorization");});
  private AssistantLauncher assistant;
  private final Handler launchHandler=new Handler(Looper.getMainLooper());
  private boolean active,test;
@@ -27,26 +34,41 @@ public class WakeService extends Service {
   if(ongoing)b.addAction(new Notification.Action.Builder(null,"Stop",PendingIntent.getService(this,3,new Intent(this,WakeService.class).setAction(STOP),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT)).build());
   return b.build();
  }
- void status(String msg){nm().notify(1,notification(msg,true,ui()));}
+ void status(String msg){if(!msg.equals(lastStatus)){lastStatus=msg;nm().notify(1,notification(msg,true,ui()));getSharedPreferences("wake",0).edit().putString("service_status",msg).apply();}}
+ @Override public void onCreate(){super.onCreate();rikka.shizuku.Shizuku.addBinderReceivedListener(binderReceived);rikka.shizuku.Shizuku.addBinderDeadListener(binderDead);}
  @Override public int onStartCommand(Intent i,int flags,int id){
   if(i==null||STOP.equals(i.getAction())){stopSelf();return START_NOT_STICKY;}
   nm().createNotificationChannel(new NotificationChannel(CHANNEL,"Wake detection",NotificationManager.IMPORTANCE_LOW));
   nm().createNotificationChannel(new NotificationChannel(EVENTS,"Wake events",NotificationManager.IMPORTANCE_DEFAULT));
   startForeground(1,notification("Listening for wake phrase",true,ui()));
   active=false;handler.removeCallbacksAndMessages(null);launchHandler.removeCallbacksAndMessages(null);if(assistant!=null)assistant.cancel();assistant=new AssistantLauncher(this);release();test=i.getBooleanExtra("test",false);
-  phrase=normalize(getSharedPreferences("wake",0).getString("phrase","Hey Jarvis"));
+  android.content.SharedPreferences prefs=getSharedPreferences("wake",0);
+  phrase=normalize(prefs.getString("phrase","Hey Jarvis"));
+  graceSeconds=WakeSettings.grace(prefs);eco=WakeSettings.eco(prefs);preferOffline=WakeSettings.vosk(prefs);waitingShizuku=false;lastStatus="";
+  prefs.edit().putBoolean("service_active",true).apply();
   if(phrase.isEmpty()){log("Invalid wake phrase");stopSelf();return START_NOT_STICKY;}
-  active=true;errors=0;log("Listening started; SDK="+Build.VERSION.SDK_INT+"; Shizuku="+AssistantLauncher.status());schedule(0);return START_NOT_STICKY;
+  active=true;running=true;errors=0;log("Listening started; SDK="+Build.VERSION.SDK_INT+"; Shizuku="+AssistantLauncher.status()+"; offline="+preferOffline+"; eco="+eco+"; cooldown="+graceSeconds);schedule(0);return START_NOT_STICKY;
  }
- void release(){generation++;if(recognizer!=null){SpeechRecognizer r=recognizer;recognizer=null;try{r.cancel();r.destroy();}catch(Exception e){log("Recognizer cleanup failed");}}}
+ void release(){generation++;if(offline!=null){OfflineWakeEngine old=offline;offline=null;old.close();}if(recognizer!=null){SpeechRecognizer r=recognizer;recognizer=null;try{r.cancel();r.destroy();}catch(Exception e){log("Recognizer cleanup failed");}}}
  void schedule(long delay){handler.removeCallbacksAndMessages(null);if(active)handler.postDelayed(this::listen,delay);}
  void listen(){
   if(!active)return;release();final int token=generation;
+  if(!test&&!AssistantLauncher.ready()){waitingShizuku=true;status("Waiting for Shizuku authorization");schedule(5000);return;}
+  waitingShizuku=false;
+  if(eco&&!getSystemService(PowerManager.class).isInteractive()){status("Battery saver: screen off; waiting");schedule(5000);return;}
+  if(preferOffline){
+   status("Preparing offline English wake engine");
+   offline=new OfflineWakeEngine(this,phrase,new OfflineWakeEngine.Events(){
+    public void ready(){if(active&&token==generation){errors=0;status("Listening — offline English");}}
+    public void detected(){if(active&&token==generation)trigger();}
+    public void failed(String detail){if(active&&token==generation){log(detail+"; using Android engine for this session");preferOffline=false;release();schedule(500);}}
+   });offline.start();return;
+  }
   try{
    recognizer=SpeechRecognizer.createOnDeviceSpeechRecognizer(this);
    recognizer.setRecognitionListener(new RecognitionListener(){
     boolean valid(){return active&&generation==token;}
-    public void onResults(Bundle b){if(!valid())return;if(!match(b)){errors=0;release();schedule(300);}}
+    public void onResults(Bundle b){if(!valid())return;if(!match(b)){errors=0;release();schedule(eco?1500:300);}}
     public void onPartialResults(Bundle b){if(valid())match(b);}
     public void onError(int e){if(valid())retry(e);}
     public void onReadyForSpeech(Bundle b){if(valid())status("Listening for wake phrase");}
@@ -58,7 +80,7 @@ public class WakeService extends Service {
  }
  void retry(int e){
   release();if(e==SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS){log("Microphone permission lost");stopSelf();return;}
-  if(e==SpeechRecognizer.ERROR_NO_MATCH||e==SpeechRecognizer.ERROR_SPEECH_TIMEOUT){errors=0;schedule(500);return;}
+  if(e==SpeechRecognizer.ERROR_NO_MATCH||e==SpeechRecognizer.ERROR_SPEECH_TIMEOUT){errors=0;schedule(eco?2000:500);return;}
   long delay=Math.min(60000,2000L*(1L<<Math.min(5,errors++)));
   log("Recognition error "+e+"; retry in "+delay/1000+"s");status("Waiting for recognition / microphone");schedule(delay);
  }
@@ -80,8 +102,8 @@ public class WakeService extends Service {
     if(!active||token!=generation)return;
     log(detail+(sent?"; dispatch accepted, voice UI unverified":"; using fallback"));
     if(!sent)fallback();
-    status(sent?"Assistant key sent; resuming in 30 seconds":"Assistant launch failed; retrying listening");
-    schedule(sent?VOICE_GRACE:COOLDOWN);
+    status(sent?"Assistant key sent; resuming in "+graceSeconds+" seconds":"Assistant launch failed; retrying listening");
+    schedule(sent?graceSeconds*1000L:COOLDOWN);
    });
   },750);
  }
@@ -90,5 +112,5 @@ public class WakeService extends Service {
   PendingIntent action=i==null?ui():PendingIntent.getActivity(this,2,i,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
   nm().notify(2,notification(i==null?"Assistant unavailable — check setup":"Assistant launch failed — tap to open ChatGPT",false,action));
  }
- @Override public void onDestroy(){active=false;handler.removeCallbacksAndMessages(null);launchHandler.removeCallbacksAndMessages(null);if(assistant!=null)assistant.cancel();release();stopForeground(STOP_FOREGROUND_REMOVE);log("Listening stopped");super.onDestroy();}
+ @Override public void onDestroy(){active=false;running=false;handler.removeCallbacksAndMessages(null);launchHandler.removeCallbacksAndMessages(null);if(assistant!=null)assistant.cancel();release();rikka.shizuku.Shizuku.removeBinderReceivedListener(binderReceived);rikka.shizuku.Shizuku.removeBinderDeadListener(binderDead);getSharedPreferences("wake",0).edit().putBoolean("service_active",false).putString("service_status","Stopped").apply();stopForeground(STOP_FOREGROUND_REMOVE);log("Listening stopped");super.onDestroy();}
 }

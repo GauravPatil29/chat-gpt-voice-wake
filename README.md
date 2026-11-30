@@ -1,4 +1,4 @@
-# GPT Wake 1.5 — experimental Android prototype
+# GPT Wake 1.6 — experimental Android prototype
 
 Android 12+, on-device speech recognition, ChatGPT selected as default digital assistant, and Shizuku (v11+ service, preferably current release). The user verified `adb shell input keyevent 219` opens ChatGPT on their OxygenOS phone; direct voiceinteraction commands and earlier activity/overlay attempts did not work.
 
@@ -17,4 +17,7 @@ Repeated on-device recognition sessions, microphone release and 750 ms delay bef
 JDK 17, Android SDK 35/build tools 35.0.0, Gradle 8.9. Run `gradle assembleDebug` or download GPTWake-debug artifact from GitHub Actions. Shizuku API/provider 13.1.5, AIDL enabled. Debug APK is for testing; different signing keys may require uninstall/reinstall.
 
 ## Device acceptance checklist
-Verify install with Play Protect enabled, Shizuku stopped/denied/granted/revoked, manual assistant test, background wake phrase, repeated wakes, microphone contention, locked/off screen fallback, Shizuku disconnection, stop during pending launch, and battery usage. Device validation pending.
+Verify install with Play Protect enabled, Shizuku stopped/denied/granted/revoked, manual assistant test, background wake phrase, repeated wakes, microphone contention, locked/off screen fallback, Shizuku disconnection, stop during pending launch, and battery usage. v1.5 core wake-to-assistant path confirmed by user on 2026-11-30. v1.6 device validation pending.
+
+## v1.6
+Android recognition remains the default. Optional experimental Vosk English grammar-based continuous recognition uses the bundled English model and falls back to Android recognition on initialization/runtime errors. This is restricted-vocabulary ASR, not a DSP hotword detector; arbitrary names may be outside its vocabulary. No measured battery improvement yet. Battery saver is opt-in: pauses on screen-off, polls every five seconds, uses longer Android recognition restart intervals. Wake detection gaps are expected. Adjustable voice cooldown (10–180 seconds), status UI, Shizuku reconnect monitoring and polling without requiring a service restart. Shizuku must be restarted manually after reboot or termination; authorization cannot be granted silently. No change to fixed assistant key invocation. Settings apply on Start listening. Model and libraries increase APK size.
