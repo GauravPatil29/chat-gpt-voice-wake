@@ -15,8 +15,8 @@ public class WakeService extends Service {
  private boolean preferOffline,eco,waitingShizuku;
  private int graceSeconds;
  private String lastStatus="";
- private final rikka.shizuku.Shizuku.OnBinderReceivedListener binderReceived=()->handler.post(()->{if(active&&waitingShizuku&&AssistantLauncher.ready()){log("Shizuku reconnected");waitingShizuku=false;schedule(0);}});
- private final rikka.shizuku.Shizuku.OnBinderDeadListener binderDead=()->handler.post(()->{if(active&&!test)log("Shizuku binder disconnected; next recognition cycle checks authorization");});
+ private final rikka.shizuku.Shizuku.OnBinderReceivedListener binderReceived=()->handler.post(()->{if(this.active&&waitingShizuku&&AssistantLauncher.ready()){log("Shizuku reconnected");waitingShizuku=false;schedule(0);}});
+ private final rikka.shizuku.Shizuku.OnBinderDeadListener binderDead=()->handler.post(()->{if(this.active&&!this.test)log("Shizuku binder disconnected; next recognition cycle checks authorization");});
  private AssistantLauncher assistant;
  private final Handler launchHandler=new Handler(Looper.getMainLooper());
  private boolean active,test;
@@ -62,7 +62,7 @@ public class WakeService extends Service {
     public void ready(){if(active&&token==generation){errors=0;status("Listening — offline English");}}
     public void detected(){if(active&&token==generation)trigger();}
     public void failed(String detail){if(active&&token==generation){log(detail+"; using Android engine for this session");preferOffline=false;release();schedule(500);}}
-   });offline.start();return;
+   });offline.start();monitorRecognition(token);return;
   }
   try{
    recognizer=SpeechRecognizer.createOnDeviceSpeechRecognizer(this);
@@ -76,7 +76,18 @@ public class WakeService extends Service {
    });
    recognizer.startListening(new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM).putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS,true).putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE,true));
    handler.postDelayed(()->{if(active&&generation==token){log("Recognition watchdog restart");release();schedule(500);}},60000);
+   monitorRecognition(token);
   }catch(Exception e){retry(SpeechRecognizer.ERROR_CLIENT);}
+ }
+ void monitorRecognition(int token){
+  if(!eco&&test)return;
+  handler.postDelayed(()->{
+   if(!active||generation!=token)return;
+   if((eco&&!getSystemService(PowerManager.class).isInteractive())||(!test&&!AssistantLauncher.ready())){
+    release();schedule(0);return;
+   }
+   monitorRecognition(token);
+  },5000);
  }
  void retry(int e){
   release();if(e==SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS){log("Microphone permission lost");stopSelf();return;}
