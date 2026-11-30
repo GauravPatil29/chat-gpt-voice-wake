@@ -1,5 +1,5 @@
 """Download versioned upstream KWS assets for non-commercial experimental use."""
-import hashlib, pathlib, shutil, tarfile, tempfile, urllib.request, zipfile
+import hashlib, pathlib, shutil, subprocess, tarfile, tempfile, urllib.request, zipfile
 import sentencepiece as spm
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 DEST = ROOT / "app/src/offline/assets/kws"
@@ -22,6 +22,24 @@ def main():
     with zipfile.ZipFile(aar) as z:
         assert "classes.jar" in z.namelist()
         assert "jni/arm64-v8a/libsherpa-onnx-jni.so" in z.namelist()
+    # Static-link AAR may still ship a redundant ORT .so. Verify that every
+    # retained ARM64 native library is independent of it before removing it.
+    with tempfile.TemporaryDirectory() as d, zipfile.ZipFile(aar) as src:
+        for name in src.namelist():
+            if name.startswith("jni/arm64-v8a/") and name.endswith(".so") and not name.endswith("/libonnxruntime.so"):
+                lib=pathlib.Path(d)/pathlib.PurePosixPath(name).name
+                lib.write_bytes(src.read(name))
+                report=subprocess.check_output(["readelf","-d",str(lib)],text=True)
+                print(lib.name,report,flush=True)
+                if "Shared library: [libonnxruntime.so" in report:
+                    raise ValueError("Sherpa library is dynamically linked to ONNX Runtime: "+name)
+        filtered=aar.with_suffix(".tmp")
+        with zipfile.ZipFile(filtered,"w") as dst:
+            for entry in src.infolist():
+                n=entry.filename
+                if n.startswith("jni/") and (not n.startswith("jni/arm64-v8a/") or n.endswith("/libonnxruntime.so")): continue
+                dst.writestr(entry,src.read(entry))
+    filtered.replace(aar)
     with tempfile.TemporaryDirectory() as d:
         archive=pathlib.Path(d)/"model.tar.bz2"
         download(SHERPA+"kws-models/"+MODEL+".tar.bz2",archive)
