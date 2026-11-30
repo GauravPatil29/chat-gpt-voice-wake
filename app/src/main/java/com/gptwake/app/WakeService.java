@@ -6,11 +6,16 @@ import android.os.*;
 import android.provider.Settings;
 import android.speech.*;
 import android.util.Log;
+import android.view.*;
+import android.widget.*;
+import android.graphics.PixelFormat;
 import java.util.*;
 
 public class WakeService extends Service {
  private final Handler handler=new Handler(Looper.getMainLooper());
  private SpeechRecognizer recognizer;
+ private View overlay;
+ private final Handler launchHandler=new Handler(Looper.getMainLooper());
  private boolean active,test;
  private String phrase;
  private int errors,generation;
@@ -37,7 +42,7 @@ public class WakeService extends Service {
   nm().createNotificationChannel(new NotificationChannel(CHANNEL,"Wake detection",NotificationManager.IMPORTANCE_LOW));
   nm().createNotificationChannel(new NotificationChannel(EVENTS,"Wake events",NotificationManager.IMPORTANCE_DEFAULT));
   startForeground(1,notification("Listening for wake phrase",true,ui()));
-  active=false;handler.removeCallbacksAndMessages(null);release();test=i.getBooleanExtra("test",false);
+  active=false;handler.removeCallbacksAndMessages(null);launchHandler.removeCallbacksAndMessages(null);removeOverlay();release();test=i.getBooleanExtra("test",false);
   phrase=normalize(getSharedPreferences("wake",0).getString("phrase","Hey Jarvis"));
   if(phrase.isEmpty()){log("Invalid wake phrase");stopSelf();return START_NOT_STICKY;}
   active=true;errors=0;log("Listening started; overlay="+Settings.canDrawOverlays(this));schedule(0);return START_NOT_STICKY;
@@ -71,15 +76,46 @@ public class WakeService extends Service {
  void trigger(){
   release();errors=0;log("Wake phrase detected");
   if(test){nm().notify(2,notification("Wake phrase detected successfully",false,ui()));status("Test cooldown");schedule(COOLDOWN);return;}
-  Intent assist=new Intent(Intent.ACTION_VOICE_COMMAND).setPackage("com.openai.chatgpt").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-  if(assist.resolveActivity(getPackageManager())==null)assist=getPackageManager().getLaunchIntentForPackage("com.openai.chatgpt");
-  if(assist==null){log("ChatGPT not installed");nm().notify(2,notification("ChatGPT not installed",false,ui()));schedule(COOLDOWN);return;}
-  assist.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-  PendingIntent launch=PendingIntent.getActivity(this,2,assist,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
-  nm().notify(2,notification("Wake phrase detected — tap to open ChatGPT",false,launch));
-  log("Launch requested; overlay="+Settings.canDrawOverlays(this));
-  try{startActivity(assist);}catch(Exception e){log("Launch exception: "+e.getClass().getSimpleName());}
+  Intent assist=resolveChatGPT();
+  if(assist==null){log("ChatGPT not installed or no exported activity");nm().notify(2,notification("ChatGPT unavailable",false,ui()));schedule(COOLDOWN);return;}
+  nm().cancel(2);
   status("Paused for ChatGPT voice; resumes in 30 seconds");schedule(VOICE_GRACE);
+  if(!Settings.canDrawOverlays(this)){log("Overlay permission absent");requestLaunch(assist);return;}
+  if(getSystemService(KeyguardManager.class).isKeyguardLocked()||!getSystemService(PowerManager.class).isInteractive()){
+   log("Screen locked or off; using notification");fallback(assist);return;
+  }
+  try{
+   removeOverlay();
+   Button button=new Button(this);button.setText("Opening ChatGPT — tap if needed");button.setAllCaps(false);
+   WindowManager.LayoutParams p=new WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT,WindowManager.LayoutParams.WRAP_CONTENT,WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,PixelFormat.TRANSLUCENT);
+   p.gravity=Gravity.TOP|Gravity.CENTER_HORIZONTAL;p.y=(int)(48*getResources().getDisplayMetrics().density);
+   getSystemService(WindowManager.class).addView(button,p);overlay=button;
+   button.setOnClickListener(v->{launchHandler.removeCallbacksAndMessages(null);requestLaunch(assist);launchHandler.postDelayed(this::removeOverlay,1000);});
+   log("Visible overlay attached");
+   launchHandler.postDelayed(()->{if(active&&overlay!=null){log("Overlay visibility="+overlay.isShown());requestLaunch(assist);}},700);
+   launchHandler.postDelayed(this::removeOverlay,3500);
+  }catch(Exception e){log("Overlay failed: "+e.getClass().getSimpleName());removeOverlay();fallback(assist);}
  }
- @Override public void onDestroy(){active=false;handler.removeCallbacksAndMessages(null);release();stopForeground(STOP_FOREGROUND_REMOVE);log("Listening stopped");super.onDestroy();}
+ Intent resolveChatGPT(){
+  String pkg="com.openai.chatgpt";
+  for(String action:new String[]{Intent.ACTION_VOICE_COMMAND,Intent.ACTION_ASSIST}){
+   Intent i=new Intent(action).setPackage(pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+   android.content.pm.ResolveInfo info=getPackageManager().resolveActivity(i,0);
+   if(info!=null&&info.activityInfo!=null&&info.activityInfo.exported){log("Resolved "+action+" to "+info.activityInfo.name);return i;}
+  }
+  log("No exported voice/assist activity resolved; using launcher");
+  Intent i=getPackageManager().getLaunchIntentForPackage(pkg);if(i!=null)i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);return i;
+ }
+ void fallback(Intent assist){
+  PendingIntent launch=PendingIntent.getActivity(this,2,assist,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+  nm().notify(2,notification("Tap to open ChatGPT if it did not open",false,launch));
+ }
+ void requestLaunch(Intent assist){
+  try{log("Requesting activity: "+assist.getAction());startActivity(assist);log("Launch request returned; actual foreground state unverified");}
+  catch(Exception e){log("Launch failed: "+e.getClass().getSimpleName());}
+  fallback(assist);
+ }
+ void removeOverlay(){if(overlay!=null){View v=overlay;overlay=null;try{getSystemService(WindowManager.class).removeView(v);}catch(Exception e){log("Overlay removal: "+e.getClass().getSimpleName());}}}
+
+ @Override public void onDestroy(){active=false;handler.removeCallbacksAndMessages(null);launchHandler.removeCallbacksAndMessages(null);removeOverlay();release();stopForeground(STOP_FOREGROUND_REMOVE);log("Listening stopped");super.onDestroy();}
 }
