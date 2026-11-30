@@ -22,6 +22,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Prepare full offline English speech model
+        run: python3 scripts/prepare-offline-model.py
       - name: Compile both variants and run lint
         run: gradle --no-daemon assembleLiteDebug assembleOfflineDebug lintLiteDebug lintOfflineDebug testLiteDebugUnitTest testOfflineDebugUnitTest
       - name: Publish lint reports
@@ -42,7 +44,11 @@ jobs:
           with zipfile.ZipFile(offline) as z:
               names=z.namelist()
               assert any(n.endswith('/libvosk.so') for n in names), 'Offline native library absent'
-              assert any(n.startswith('assets/model-en-us/') for n in names), 'English model assets absent'
+              required=['am/final.mdl','conf/model.conf','conf/mfcc.conf','graph/HCLr.fst','graph/Gr.fst','uuid']
+              for n in required:
+                  p='assets/model-en-us/'+n
+                  assert p in names and z.getinfo(p).file_size > 0, 'Missing or empty model component: '+n
+              assert sum(i.file_size for i in z.infolist() if i.filename.startswith('assets/model-en-us/')) >= 20_000_000, 'Incomplete model payload'
           PY
       - name: Sign both APKs with persistent release identity
         shell: bash

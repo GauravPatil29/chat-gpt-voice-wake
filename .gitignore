@@ -7,3 +7,5 @@ local.properties
 *.pfx
 *.pk8
 *.key
+
+app/src/offline/assets/model-en-us/

@@ -1,4 +1,4 @@
-# GPT Wake 2.0.1 — experimental Android prototype
+# GPT Wake 2.0.2 — experimental Android prototype
 
 Android 12+, on-device speech recognition, ChatGPT selected as default digital assistant, and Shizuku (v11+ service, preferably current release). The user verified `adb shell input keyevent 219` opens ChatGPT on their OxygenOS phone; direct voiceinteraction commands and earlier activity/overlay attempts did not work.
 
@@ -38,3 +38,6 @@ Native three-tab interface (Home, Settings, Diagnostics), light/dark palettes, l
 
 ## v2.0.1 — persistent signing
 Historical CI artifacts used ephemeral debug signing keys. The main workflow now requires an owner-provisioned persistent signing identity for both variants and verifies certificate fingerprints before publishing. See [one-time signing setup](docs/SIGNING.md). The first migration may require one uninstall; future higher-version-code builds using the same key should support in-place updates. Build validation and physical-device upgrade testing pending.
+
+## v2.0.2 — offline model packaging repair
+Inspection of the actual v2.0.1 APK showed only README and UUID in model assets; all acoustic and graph data were absent. Replace the incomplete dependency with the official Apache-2.0 small US English model (https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip), prepared exclusively in the Offline flavor with python3 scripts/prepare-offline-model.py. CI validates named files and minimum model payload before signing. The archive hash is logged and included in SOURCE.txt (not an independently pinned upstream checksum). Local builds must run the preparation script before building Offline. Model extraction uses a fresh versioned cache path and a shared worker, checks required files and catches initialization exceptions and linkage failures; timeout or failure falls back to Android. Same application ID and permanent signing pipeline, version code 13. No device crash trace yet, so the packaging repair is not proof that an immediate Activity launch crash is fixed. Test installation over v2.0.1, opening Home, starting Android engine, enabling Vosk, first initialization, stopping and restarting. If launch still crashes, capture adb logcat -b crash -d and inspect the stack trace.
