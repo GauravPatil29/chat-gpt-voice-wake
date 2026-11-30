@@ -24,6 +24,10 @@ jobs:
           gradle-version: '8.9'
       - name: Prepare full offline English speech model
         run: python3 scripts/prepare-offline-model.py
+      - name: Prepare neural keyword models
+        run: |
+          python3 -m pip install sentencepiece==0.2.1
+          python3 scripts/prepare-kws.py
       - name: Compile both variants and run lint
         run: gradle --no-daemon assembleLiteDebug assembleOfflineDebug lintLiteDebug lintOfflineDebug testLiteDebugUnitTest testOfflineDebugUnitTest
       - name: Publish lint reports
@@ -49,6 +53,12 @@ jobs:
                   p='assets/model-en-us/'+n
                   assert p in names and z.getinfo(p).file_size > 0, 'Missing or empty model component: '+n
               assert sum(i.file_size for i in z.infolist() if i.filename.startswith('assets/model-en-us/')) >= 20_000_000, 'Incomplete model payload'
+              for p in ['oww/melspectrogram.onnx','oww/embedding_model.onnx','oww/hey_jarvis_v0.1.onnx','sherpa/encoder-epoch-12-avg-2-chunk-16-left-64.onnx','sherpa/decoder-epoch-12-avg-2-chunk-16-left-64.onnx','sherpa/joiner-epoch-12-avg-2-chunk-16-left-64.onnx','sherpa/phrases.json','sherpa/tokens.txt','NOTICE.txt']:
+                  assert 'assets/kws/'+p in names, p
+              assert 'lib/arm64-v8a/libsherpa-onnx-jni.so' in names
+              assert 'lib/arm64-v8a/libonnxruntime.so' in names
+          with zipfile.ZipFile(lite) as z:
+              assert not any(n.startswith('assets/kws/') or 'sherpa-onnx' in n or 'libonnxruntime' in n for n in z.namelist())
           PY
       - name: Sign both APKs with persistent release identity
         shell: bash

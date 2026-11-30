@@ -24,7 +24,12 @@ public class MainActivity extends Activity {
  private final Runnable tick=new Runnable(){public void run(){refresh();handler.postDelayed(this,1500);}};
  private AssistantLauncher assistant;
  private EditText phrase,aliases,language;
- private Switch eco,offline,pauseScreen,finalOnly,fallbackNotifications;
+ private Switch eco,pauseScreen,finalOnly,fallbackNotifications;
+ private Spinner enginePicker;
+ private SeekBar thresholdBar;
+ private TextView scoreView;
+ private String selectedEngine="android";
+ private float owwThreshold,sherpaThreshold;
  private SeekBar cooldown;
  private TextView heading,listenerTitle,listenerDetail,phraseSummary,engineSummary,connection,notificationSummary,permissionSummary,diagnosticStatus;
  private Button primary;
@@ -108,7 +113,7 @@ public class MainActivity extends Activity {
  }
  private void dashboard(LinearLayout l){
   LinearLayout hero=card(l);hero.setBackground(shape(soft,0,24));hero.addView(label("WAKE LISTENER",12,muted,true));
-  space(hero,10);listenerTitle=label("Stopped",30,text,true);hero.addView(listenerTitle);listenerDetail=label("Start when you're ready.",15,muted,false);hero.addView(listenerDetail);
+  space(hero,10);listenerTitle=label("Stopped",30,text,true);hero.addView(listenerTitle);listenerDetail=label("Start when you're ready.",15,muted,false);hero.addView(listenerDetail);scoreView=label("",14,muted,false);hero.addView(scoreView);
   space(hero,16);primary=button("Start listening",true,()->{if(WakeService.running||starting)stopListening();else start(false);});hero.addView(primary,new LinearLayout.LayoutParams(-1,dp(56)));
   section(l,"Your wake phrase");LinearLayout wake=card(l);phraseSummary=label("",24,text,true);wake.addView(phraseSummary);engineSummary=label("",14,muted,false);wake.addView(engineSummary);action(wake,"Edit wake settings",false,()->show(1));
   section(l,"Connection");LinearLayout connect=card(l);connection=label("",16,text,true);connect.addView(connection);permissionSummary=label("",14,muted,false);connect.addView(permissionSummary);action(connect,"Open Shizuku",false,()->openPackage("moe.shizuku.privileged.api"));action(connect,"Authorize Shizuku",false,this::authorize);action(connect,"Test assistant launch",false,this::manualTest);
@@ -121,7 +126,16 @@ public class MainActivity extends Activity {
   language=input(wake,"Recognition language","en-IN (optional)",prefs.getString("recognition_language",""));
   finalOnly=toggle(wake,"Final results only","May reduce false triggers at the cost of response time.",prefs.getBoolean("final_only",false));
   section(l,"Recognition & battery");LinearLayout engine=card(l);
-  offline=toggle(engine,"Vosk offline English",BuildConfig.OFFLINE_ENGINE?"Experimental local recognition with Android fallback. Hey Jarvis also accepts hey jervis and hey jar ves.":"Available only in the Offline APK.",BuildConfig.OFFLINE_ENGINE&&WakeSettings.vosk(prefs));offline.setEnabled(BuildConfig.OFFLINE_ENGINE);
+  selectedEngine=EngineChoice.get(prefs);owwThreshold=EngineChoice.threshold(prefs,"oww");sherpaThreshold=EngineChoice.threshold(prefs,"sherpa");
+  engine.addView(label("Wake engine",16,text,true));enginePicker=new Spinner(this);
+  String[] labels=BuildConfig.OFFLINE_ENGINE?EngineChoice.LABELS:new String[]{EngineChoice.LABELS[0]};
+  ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,labels);adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);enginePicker.setAdapter(adapter);enginePicker.setSelection(EngineChoice.index(selectedEngine));engine.addView(enginePicker,new LinearLayout.LayoutParams(-1,dp(52)));
+  caption(engine,"openWakeWord: fixed Hey Jarvis. Sherpa presets: Hey Jarvis, Hey Friday, Hey Atlas, Hey Nova, Hello Computer, Hey Computer. Other phrases use Android or Vosk.");
+  TextView thresholdLabel=label("",15,text,true);engine.addView(thresholdLabel);
+  thresholdBar=new SeekBar(this);thresholdBar.setMax(90);engine.addView(thresholdBar);
+  thresholdBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar b,int v,boolean user){float t=(v+5)/100f;if(user){if("oww".equals(selectedEngine))owwThreshold=t;else if("sherpa".equals(selectedEngine))sherpaThreshold=t;}thresholdLabel.setText(String.format(java.util.Locale.US,"Detection threshold: %.2f",t));}public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){}});
+  enginePicker.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onItemSelected(android.widget.AdapterView<?> parent,View view,int pos,long id){selectedEngine=EngineChoice.IDS[pos];boolean neural=EngineChoice.neural(selectedEngine);thresholdBar.setVisibility(neural?View.VISIBLE:View.GONE);thresholdLabel.setVisibility(neural?View.VISIBLE:View.GONE);thresholdBar.setProgress(Math.round(("sherpa".equals(selectedEngine)?sherpaThreshold:owwThreshold)*100)-5);}public void onNothingSelected(android.widget.AdapterView<?> parent){}});
+  caption(engine,"Lower threshold increases sensitivity. openWakeWord scores are not calibrated probabilities. Sherpa exposes detection, not live confidence.");
   eco=toggle(engine,"Battery saver","Longer recognition restart intervals may miss phrases.",WakeSettings.eco(prefs));
   pauseScreen=toggle(engine,"Pause when screen is off","Optional. Locked-screen assistant activation remains restricted.",prefs.getBoolean("pause_screen",false));
   space(engine,12);TextView seconds=label("Voice cooldown: "+WakeSettings.grace(prefs)+" seconds",16,text,true);engine.addView(seconds);
@@ -150,12 +164,13 @@ public class MainActivity extends Activity {
   LinearLayout about=card(l);about.addView(label("About GPT Wake",17,text,true));caption(about,"Local wake detection. Authorized Shizuku assistant key 219. Test mode displays the last Vosk hypothesis in memory only. No audio or speech transcripts stored. No overlay or Accessibility Service. Shizuku may need restarting after a reboot.");
  }
  private boolean saveSettings(){
+  if(enginePicker!=null)selectedEngine=EngineChoice.IDS[enginePicker.getSelectedItemPosition()>=0?enginePicker.getSelectedItemPosition():0];
   String q=phrase.getText().toString().trim();if(PhraseMatcher.normalize(q).isEmpty()){show(1);phrase.setError("Enter a wake phrase");return false;}
-  prefs.edit().putString("phrase",q).putInt("grace_seconds",cooldown.getProgress()+10).putBoolean("eco",eco.isChecked()).putBoolean("vosk",offline.isChecked()).putBoolean("pause_screen",pauseScreen.isChecked()).putString("aliases",aliases.getText().toString()).putString("recognition_language",language.getText().toString().trim()).putBoolean("final_only",finalOnly.isChecked()).apply();return true;
+  prefs.edit().putString("phrase",q).putInt("grace_seconds",cooldown.getProgress()+10).putBoolean("eco",eco.isChecked()).putBoolean("vosk","vosk".equals(selectedEngine)).putString("wake_engine",selectedEngine).putFloat("threshold_oww",owwThreshold).putFloat("threshold_sherpa",sherpaThreshold).putBoolean("pause_screen",pauseScreen.isChecked()).putString("aliases",aliases.getText().toString()).putString("recognition_language",language.getText().toString().trim()).putBoolean("final_only",finalOnly.isChecked()).apply();return true;
  }
  private void start(boolean t){
   test=t;if(!saveSettings())return;
-  if(!offline.isChecked()&&!SpeechRecognizer.isOnDeviceRecognitionAvailable(this)){toast("Android on-device recognition is unavailable.");return;}
+  if("android".equals(selectedEngine)&&!SpeechRecognizer.isOnDeviceRecognitionAvailable(this)){toast("Android on-device recognition is unavailable.");return;}
   if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},1);return;}
   try{assistant.cancel();startForegroundService(new Intent(this,WakeService.class).putExtra("test",test));starting=true;show(0);handler.postDelayed(()->{starting=false;refresh();},1800);}
   catch(Exception e){starting=false;toast("Could not start: "+e.getClass().getSimpleName());}
@@ -177,7 +192,10 @@ public class MainActivity extends Activity {
   listenerTitle.setText(running?(state.startsWith("Listening")?"Listening":"Listener active"):(starting?"Starting…":"Stopped"));
   listenerDetail.setText(state+(WakeService.testing?"\nTest mode — no assistant launch"+(WakeService.testHeard.isEmpty()?"":"\nLast heard: "+WakeService.testHeard):""));primary.setText(running||starting?"Stop listening":"Start listening");
   String activePhrase=running?prefs.getString("active_phrase",prefs.getString("phrase","Hey Jarvis")):prefs.getString("phrase","Hey Jarvis");phraseSummary.setText(activePhrase);
-  engineSummary.setText(running?prefs.getString("active_engine","Android on-device"):(BuildConfig.OFFLINE_ENGINE&&WakeSettings.vosk(prefs)?"Vosk offline English":"Android on-device"));
+  engineSummary.setText(running?prefs.getString("active_engine","Android on-device"):EngineChoice.label(EngineChoice.get(prefs)));
+  String currentEngine=running?prefs.getString("active_engine",""):"";
+  scoreView.setText(currentEngine.startsWith("openWakeWord")?(Float.isNaN(WakeService.wakeScore)?"Model score: waiting":String.format(java.util.Locale.US,"Model score: %.3f   Peak: %.3f",WakeService.wakeScore,WakeService.peakScore)):currentEngine.startsWith("Sherpa")?"KWS detection state • continuous confidence unavailable":"");
+  scoreView.setVisibility(scoreView.length()==0?View.GONE:View.VISIBLE);
   connection.setText(ready?"Shizuku authorized":"Shizuku needs attention");connection.setTextColor(ready?accent:text);
   permissionSummary.setText(AssistantLauncher.status()+"\nMicrophone: "+(checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED?"Allowed":"Not granted"));
   boolean alerts=WakeSettings.fallbackNotifications(prefs);boolean enabled=getSystemService(NotificationManager.class).areNotificationsEnabled();

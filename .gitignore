@@ -9,3 +9,6 @@ local.properties
 *.key
 
 app/src/offline/assets/model-en-us/
+
+app/libs/sherpa-onnx-static.aar
+app/src/offline/assets/kws/
