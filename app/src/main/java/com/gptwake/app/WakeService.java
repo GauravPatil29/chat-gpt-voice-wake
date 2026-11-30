@@ -29,6 +29,7 @@ public class WakeService extends Service {
  private final android.media.AudioManager.AudioRecordingCallback audioCallback=new android.media.AudioManager.AudioRecordingCallback(){@Override public void onRecordingConfigChanged(java.util.List<android.media.AudioRecordingConfiguration> configs){if(active&&waitAudio&&recognizer==null&&offline==null&&SystemClock.elapsedRealtime()>=audioWaitUntil)schedule(0);}};
  private int errors,generation;
  private static final String CHANNEL="wake", EVENTS="wake_events";
+ static final int FOREGROUND_ID=1, EVENT_ID=2;
  private static final long COOLDOWN=5000, VOICE_GRACE=30000;
  public static final String STOP="com.gptwake.app.STOP";
  @Override public IBinder onBind(Intent i){return null;}
@@ -36,17 +37,22 @@ public class WakeService extends Service {
  void log(String msg){Diagnostics.log(this,msg);}
  PendingIntent ui(){return PendingIntent.getActivity(this,1,new Intent(this,MainActivity.class),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);}
  Notification notification(String msg,boolean ongoing,PendingIntent action){
-  Notification.Builder b=new Notification.Builder(this,ongoing?CHANNEL:EVENTS).setSmallIcon(android.R.drawable.ic_btn_speak_now).setContentTitle("GPT Wake").setContentText(msg).setContentIntent(action).setOngoing(ongoing).setAutoCancel(!ongoing).setOnlyAlertOnce(true);
+  Notification.Builder b=new Notification.Builder(this,ongoing?CHANNEL:EVENTS).setSmallIcon(android.R.drawable.ic_btn_speak_now).setContentTitle("GPT Wake").setContentText(msg).setContentIntent(action).setOngoing(ongoing).setAutoCancel(!ongoing).setOnlyAlertOnce(true).setShowWhen(!ongoing);
+  if(ongoing)b.setSilent(true).setPriority(Notification.PRIORITY_LOW).setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
   if(ongoing)b.addAction(new Notification.Action.Builder(null,"Stop",PendingIntent.getService(this,3,new Intent(this,WakeService.class).setAction(STOP),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT)).build());
   return b.build();
  }
- void status(String msg){if(!msg.equals(lastStatus)){lastStatus=msg;nm().notify(1,notification(msg,true,ui()));getSharedPreferences("wake",0).edit().putString("service_status",msg).apply();}}
+ void status(String msg){if(!msg.equals(lastStatus)){lastStatus=msg;getSharedPreferences("wake",0).edit().putString("service_status",msg).apply();}}
  @Override public void onCreate(){super.onCreate();getSystemService(android.media.AudioManager.class).registerAudioRecordingCallback(audioCallback,handler);IntentFilter f=new IntentFilter();f.addAction(Intent.ACTION_SCREEN_ON);f.addAction(Intent.ACTION_SCREEN_OFF);if(Build.VERSION.SDK_INT>=33)registerReceiver(screenReceiver,f,Context.RECEIVER_NOT_EXPORTED);else registerReceiver(screenReceiver,f);rikka.shizuku.Shizuku.addBinderReceivedListener(binderReceived);rikka.shizuku.Shizuku.addBinderDeadListener(binderDead);}
  @Override public int onStartCommand(Intent i,int flags,int id){
   if(i==null||STOP.equals(i.getAction())){stopSelf();return START_NOT_STICKY;}
-  nm().createNotificationChannel(new NotificationChannel(CHANNEL,"Wake detection",NotificationManager.IMPORTANCE_LOW));
+  NotificationChannel foreground=new NotificationChannel(CHANNEL,"Wake detection",NotificationManager.IMPORTANCE_LOW);
+  foreground.setDescription("Required Android microphone foreground service");
+  foreground.setSound(null,null);foreground.enableVibration(false);foreground.setShowBadge(false);
+  nm().createNotificationChannel(foreground);
   nm().createNotificationChannel(new NotificationChannel(EVENTS,"Wake events",NotificationManager.IMPORTANCE_DEFAULT));
-  startForeground(1,notification("Listening for wake phrase",true,ui()));
+  nm().cancel(EVENT_ID);
+  startForeground(FOREGROUND_ID,notification("Wake listener active — tap to manage or stop",true,ui()));
   active=false;handler.removeCallbacksAndMessages(null);launchHandler.removeCallbacksAndMessages(null);if(assistant!=null)assistant.cancel();assistant=new AssistantLauncher(this);release();test=i.getBooleanExtra("test",false);
   android.content.SharedPreferences prefs=getSharedPreferences("wake",0);
   phrase=normalize(prefs.getString("phrase","Hey Jarvis"));matcher=new PhraseMatcher(phrase,prefs.getString("aliases",""));language=prefs.getString("recognition_language","");finalOnly=prefs.getBoolean("final_only",false);waitAudio=false;audioWaitUntil=0;
@@ -108,10 +114,10 @@ public class WakeService extends Service {
  boolean match(Bundle b){if(b==null)return false;ArrayList<String> a=b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);if(a!=null)for(String s:a)if(matcher.matches(s)){trigger();return true;}return false;}
  void trigger(){
   release();errors=0;if(stats!=null)stats.wake();log("Wake phrase detected");
-  if(test){nm().notify(2,notification("Wake phrase detected successfully",false,ui()));status("Test cooldown");schedule(COOLDOWN);return;}
-  nm().cancel(2);
+  if(test){status("Test phrase detected successfully");schedule(COOLDOWN);return;}
+  nm().cancel(EVENT_ID);
   if(getSystemService(KeyguardManager.class).isKeyguardLocked()||!getSystemService(PowerManager.class).isInteractive()){
-   log("Screen locked/off; notification fallback");fallback();schedule(COOLDOWN);return;
+   log("Screen locked/off; assistant launch skipped");status("Wake detected while screen locked/off");fallback();schedule(COOLDOWN);return;
   }
   status("Releasing microphone for assistant");
   final int token=generation;
@@ -120,7 +126,7 @@ public class WakeService extends Service {
    log("Assistant request: "+AssistantLauncher.status());
    assistant.launch((sent,detail)->{
     if(!active||token!=generation)return;
-    log(detail+(sent?"; dispatch accepted, voice UI unverified":"; using fallback"));
+    log(detail+(sent?"; dispatch accepted, voice UI unverified":"; assistant launch failed"));
     if(stats!=null)stats.dispatch(sent);if(!sent)fallback();
     status(sent?"Assistant key sent; resuming in "+graceSeconds+" seconds":"Assistant launch failed; retrying listening");
     if(sent){waitAudio=true;audioWaitUntil=SystemClock.elapsedRealtime()+graceSeconds*1000L+300000;}schedule(sent?graceSeconds*1000L:COOLDOWN);
@@ -132,9 +138,13 @@ public class WakeService extends Service {
   return false;
  }
  void fallback(){
+  if(!WakeSettings.fallbackNotifications(getSharedPreferences("wake",0))){log("Optional fallback notification disabled");return;}
+  if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED){log("Optional fallback notification suppressed: permission not granted");return;}
+  NotificationChannel channel=nm().getNotificationChannel(EVENTS);
+  if(!nm().areNotificationsEnabled()||channel==null||channel.getImportance()==NotificationManager.IMPORTANCE_NONE){log("Optional fallback notification blocked in Android settings");return;}
   Intent i=getPackageManager().getLaunchIntentForPackage("com.openai.chatgpt");
   PendingIntent action=i==null?ui():PendingIntent.getActivity(this,2,i,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
-  nm().notify(2,notification(i==null?"Assistant unavailable — check setup":"Assistant launch failed — tap to open ChatGPT",false,action));
+  try{nm().notify(EVENT_ID,notification(i==null?"Assistant unavailable — check setup":"Assistant not opened — tap to open ChatGPT",false,action));}catch(SecurityException e){log("Optional fallback notification permission changed");}
  }
  @Override public void onDestroy(){active=false;running=false;handler.removeCallbacksAndMessages(null);launchHandler.removeCallbacksAndMessages(null);if(assistant!=null)assistant.cancel();release();getSystemService(android.media.AudioManager.class).unregisterAudioRecordingCallback(audioCallback);rikka.shizuku.Shizuku.removeBinderReceivedListener(binderReceived);rikka.shizuku.Shizuku.removeBinderDeadListener(binderDead);getSharedPreferences("wake",0).edit().putBoolean("service_active",false).putString("service_status","Stopped").apply();if(stats!=null){stats.finish();stats=null;}try{unregisterReceiver(screenReceiver);}catch(IllegalArgumentException ignored){}stopForeground(STOP_FOREGROUND_REMOVE);log("Listening stopped");super.onDestroy();}
 }

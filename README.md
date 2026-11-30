@@ -1,4 +1,4 @@
-# GPT Wake 1.8 — experimental Android prototype
+# GPT Wake 1.9 — experimental Android prototype
 
 Android 12+, on-device speech recognition, ChatGPT selected as default digital assistant, and Shizuku (v11+ service, preferably current release). The user verified `adb shell input keyevent 219` opens ChatGPT on their OxygenOS phone; direct voiceinteraction commands and earlier activity/overlay attempts did not work.
 
@@ -27,3 +27,8 @@ Two mutually exclusive APK variants (same application ID): Lite uses the device-
 
 ## v1.8
 Optional alternative spellings for custom wake names, Android recognition locale (for example en-IN), and final-result-only matching. Offline model remains English and does not learn new words. After the configured voice cooldown, defer capture while Android reports active unsilenced recordings, bounded to five additional minutes; other-app recording visibility is restricted and this is best effort, not proof of ChatGPT session state. Lite excludes model dependency as well as native libraries. Copyable session statistics and automated phrase matcher tests for both variants. Hardware DSP hotword recognition, unattended Shizuku startup after reboot and secure-lock assistant launch remain platform constraints. Device measurements and acceptance testing required. No new permissions.
+
+## v1.9 — silent mode
+Wake-event notifications default to off, including when updating from earlier versions. Start listening only requires microphone permission, not POST_NOTIFICATIONS. Test detections and errors are reflected in the app status and local diagnostics. A user may explicitly enable failure-only fallback notifications in the app; permission is requested only when opting in, and denial does not affect recognition. Turning fallback off cancels its existing notice. Android's required microphone foreground-service notification remains, on the existing low-importance channel with a Stop action; its content is static to avoid frequent updates. Existing Android notification/channel preferences are respected. On Android 13+ a user may deny notification permission or disable app notifications to hide the notice from the drawer; Active apps and microphone privacy indicators are not suppressed. Android 12 users can control channels in system settings subject to OS behavior. No stealth service, lock-screen bypass or new permissions. See https://developer.android.com/develop/ui/compose/notifications/notification-permission.
+
+Acceptance: fresh install deny notifications, grant microphone, start listening and trigger in background; verify no event notifications including test and locked-screen cases, system indicators remain, Stop works in app; enable fallback and grant/deny permission, verify failed launch notice only when enabled and allowed; disable fallback and confirm cancellation; revoke permission during session and verify listening continues. Repeat both variants. CI is not physical-device validation.
