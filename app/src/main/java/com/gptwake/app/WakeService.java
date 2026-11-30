@@ -45,7 +45,7 @@ public class WakeService extends Service {
   active=false;handler.removeCallbacksAndMessages(null);launchHandler.removeCallbacksAndMessages(null);removeOverlay();release();test=i.getBooleanExtra("test",false);
   phrase=normalize(getSharedPreferences("wake",0).getString("phrase","Hey Jarvis"));
   if(phrase.isEmpty()){log("Invalid wake phrase");stopSelf();return START_NOT_STICKY;}
-  active=true;errors=0;log("Listening started; overlay="+Settings.canDrawOverlays(this));schedule(0);return START_NOT_STICKY;
+  active=true;errors=0;log("Listening started; SDK="+Build.VERSION.SDK_INT+"; overlay="+Settings.canDrawOverlays(this)+"; accessibility="+WakeAccessibilityService.connected());schedule(0);return START_NOT_STICKY;
  }
  void release(){generation++;if(recognizer!=null){SpeechRecognizer r=recognizer;recognizer=null;try{r.cancel();r.destroy();}catch(Exception e){log("Recognizer cleanup failed");}}}
  void schedule(long delay){handler.removeCallbacksAndMessages(null);if(active)handler.postDelayed(this::listen,delay);}
@@ -85,7 +85,7 @@ public class WakeService extends Service {
   }
   if(WakeAccessibilityService.connected()){
    log("Accessibility launcher connected");
-   if(WakeAccessibilityService.launch(assist)){log("Accessibility launch request accepted; foreground unverified");fallback(assist);return;}
+   if(WakeAccessibilityService.launch(assist)){log("Accessibility launch request accepted; foreground unverified");launchHandler.postDelayed(()->{if(active)fallback(assist);},4000);return;}
    log("Accessibility launch failed; trying overlay");
   }
   if(!Settings.canDrawOverlays(this)){log("Overlay permission absent");requestLaunch(assist);return;}
