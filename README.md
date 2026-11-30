@@ -13,3 +13,6 @@ When unlocked and overlay access is granted, show a temporary visible, tappable 
 
 ## v1.3
 Optional accessibility service launches the resolved ChatGPT activity from an Android system-bound service. Enable manually in Accessibility settings. No screen retrieval or gesture injection. Locked screens retain notification fallback. This is not a privileged invocation of VoiceInteractionService; voice mode and background behavior require device testing.
+
+## v1.4
+Prefer the public package-scoped ASSIST activity from the optional accessibility launcher. Fall back to the resolved voice command or launcher if unavailable or an exception occurs. Delay notification fallback by four seconds on accepted accessibility launch requests. Test launch stops recognition to release the microphone. Android does not expose privileged voice session invocation to ordinary third-party apps; actual voice mode and background launch remain device-dependent.
