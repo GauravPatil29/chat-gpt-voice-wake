@@ -38,7 +38,7 @@ public class WakeService extends Service {
  PendingIntent ui(){return PendingIntent.getActivity(this,1,new Intent(this,MainActivity.class),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);}
  Notification notification(String msg,boolean ongoing,PendingIntent action){
   Notification.Builder b=new Notification.Builder(this,ongoing?CHANNEL:EVENTS).setSmallIcon(android.R.drawable.ic_btn_speak_now).setContentTitle("GPT Wake").setContentText(msg).setContentIntent(action).setOngoing(ongoing).setAutoCancel(!ongoing).setOnlyAlertOnce(true).setShowWhen(!ongoing);
-  if(ongoing)b.setSilent(true).setPriority(Notification.PRIORITY_LOW).setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
+  if(ongoing)b.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
   if(ongoing)b.addAction(new Notification.Action.Builder(null,"Stop",PendingIntent.getService(this,3,new Intent(this,WakeService.class).setAction(STOP),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT)).build());
   return b.build();
  }
@@ -57,9 +57,9 @@ public class WakeService extends Service {
   android.content.SharedPreferences prefs=getSharedPreferences("wake",0);
   phrase=normalize(prefs.getString("phrase","Hey Jarvis"));matcher=new PhraseMatcher(phrase,prefs.getString("aliases",""));language=prefs.getString("recognition_language","");finalOnly=prefs.getBoolean("final_only",false);waitAudio=false;audioWaitUntil=0;
   graceSeconds=WakeSettings.grace(prefs);eco=WakeSettings.eco(prefs);preferOffline=BuildConfig.OFFLINE_ENGINE&&WakeSettings.vosk(prefs);pauseScreen=prefs.getBoolean("pause_screen",false);waitingScreen=false;waitingShizuku=false;lastStatus="";if(stats!=null)stats.finish();stats=new SessionStats(this,preferOffline?"Vosk":"Android",eco);
-  prefs.edit().putBoolean("service_active",true).apply();
+  prefs.edit().putBoolean("service_active",true).putString("active_phrase",phrase).putString("active_engine",preferOffline?"Vosk English":"Android on-device").apply();
   if(phrase.isEmpty()){log("Invalid wake phrase");stopSelf();return START_NOT_STICKY;}
-  active=true;running=true;errors=0;log("Listening started; SDK="+Build.VERSION.SDK_INT+"; Shizuku="+AssistantLauncher.status()+"; offline="+preferOffline+"; eco="+eco+"; cooldown="+graceSeconds);schedule(0);return START_NOT_STICKY;
+  active=true;running=true;status("Starting listener");errors=0;log("Listening started; SDK="+Build.VERSION.SDK_INT+"; Shizuku="+AssistantLauncher.status()+"; offline="+preferOffline+"; eco="+eco+"; cooldown="+graceSeconds);schedule(0);return START_NOT_STICKY;
  }
  void release(){if(stats!=null)stats.mic(false);generation++;if(offline!=null){OfflineWakeEngine old=offline;offline=null;old.close();}if(recognizer!=null){SpeechRecognizer r=recognizer;recognizer=null;try{r.cancel();r.destroy();}catch(Exception e){log("Recognizer cleanup failed");}}}
  void schedule(long delay){handler.removeCallbacksAndMessages(null);if(active)handler.postDelayed(this::listen,delay);}
@@ -74,7 +74,7 @@ public class WakeService extends Service {
    offline=new OfflineWakeEngine(this,matcher,new OfflineWakeEngine.Events(){
     public void ready(){if(active&&token==generation){if(stats!=null)stats.mic(true);errors=0;status("Listening — offline English");}}
     public void detected(){if(active&&token==generation)trigger();}
-    public void failed(String detail){if(active&&token==generation){log(detail+"; using Android engine for this session");preferOffline=false;if(stats!=null)stats.fallback();release();schedule(500);}}
+    public void failed(String detail){if(active&&token==generation){log(detail+"; using Android engine for this session");preferOffline=false;getSharedPreferences("wake",0).edit().putString("active_engine","Android on-device (fallback)").apply();if(stats!=null)stats.fallback();release();schedule(500);}}
    });offline.start();monitorRecognition(token);return;
   }
   try{
