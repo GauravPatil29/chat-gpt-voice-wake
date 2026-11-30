@@ -1,4 +1,4 @@
-# GPT Wake 2.0 — experimental Android prototype
+# GPT Wake 2.0.1 — experimental Android prototype
 
 Android 12+, on-device speech recognition, ChatGPT selected as default digital assistant, and Shizuku (v11+ service, preferably current release). The user verified `adb shell input keyevent 219` opens ChatGPT on their OxygenOS phone; direct voiceinteraction commands and earlier activity/overlay attempts did not work.
 
@@ -35,3 +35,6 @@ Acceptance: fresh install deny notifications, grant microphone, start listening 
 
 ## v2.0 — interface redesign
 Native three-tab interface (Home, Settings, Diagnostics), light/dark palettes, large start/stop control, live listener state and connection status, wake phrase and engine summaries, grouped settings, notification controls, test and diagnostic actions, app icon and edge-to-edge insets handling. Settings are saved explicitly or when starting; recognition settings apply on next start, notification opt-in applies immediately. Test launch stops listening as before. Fixed v1.9 platform Notification.Builder compilation failure by using the existing low-importance silent channel rather than the unavailable setSilent method. Existing channel settings remain under user control. No changes to the fixed Shizuku assistant invocation or permissions. Device UI, rotation, keyboard, font scaling, and silent-mode validation pending.
+
+## v2.0.1 — persistent signing
+Historical CI artifacts used ephemeral debug signing keys. The main workflow now requires an owner-provisioned persistent signing identity for both variants and verifies certificate fingerprints before publishing. See [one-time signing setup](docs/SIGNING.md). The first migration may require one uninstall; future higher-version-code builds using the same key should support in-place updates. Build validation and physical-device upgrade testing pending.

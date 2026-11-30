@@ -1,7 +1,13 @@
 name: Build Android APK
-on: [push, workflow_dispatch]
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
 jobs:
   build:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -38,13 +44,47 @@ jobs:
               assert any(n.endswith('/libvosk.so') for n in names), 'Offline native library absent'
               assert any(n.startswith('assets/model-en-us/') for n in names), 'English model assets absent'
           PY
+      - name: Sign both APKs with persistent release identity
+        shell: bash
+        env:
+          GPTWAKE_KEYSTORE_B64: ${{ secrets.GPTWAKE_KEYSTORE_B64 }}
+          GPTWAKE_KEYSTORE_PASSWORD: ${{ secrets.GPTWAKE_KEYSTORE_PASSWORD }}
+          GPTWAKE_CERT_SHA256: ${{ secrets.GPTWAKE_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$GPTWAKE_KEYSTORE_B64" || -z "$GPTWAKE_KEYSTORE_PASSWORD" || -z "$GPTWAKE_CERT_SHA256" ]]; then
+            echo "::error::Persistent signing secrets are missing. Follow docs/SIGNING.md. Refusing to publish ephemeral debug-signed APKs."
+            exit 1
+          fi
+          umask 077
+          ks="$(mktemp "$RUNNER_TEMP/gptwake.XXXXXX.p12")"
+          trap 'rm -f "$ks"' EXIT
+          printf '%s' "$GPTWAKE_KEYSTORE_B64" | base64 --decode > "$ks"
+          unset GPTWAKE_KEYSTORE_B64
+          apksigner="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          expected="$(printf '%s' "$GPTWAKE_CERT_SHA256" | tr -d ':' | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')"
+          [[ "$expected" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::Invalid signing certificate fingerprint"; exit 1; }
+          mkdir -p dist
+          for variant in lite offline; do
+            source="app/build/outputs/apk/$variant/debug/app-$variant-debug.apk"
+            output="dist/GPTWake-$variant.apk"
+            "$apksigner" sign --ks "$ks" --ks-type PKCS12 --ks-key-alias gptwake \
+              --ks-pass env:GPTWAKE_KEYSTORE_PASSWORD --key-pass env:GPTWAKE_KEYSTORE_PASSWORD \
+              --out "$output" "$source"
+            report="$("$apksigner" verify --verbose --print-certs "$output")"
+            count="$(printf '%s\n' "$report" | grep -c '^Signer #[0-9]* certificate SHA-256 digest:')"
+            [[ "$count" == 1 ]] || { echo "::error::Unexpected signer count for $variant"; exit 1; }
+            actual="$(printf '%s\n' "$report" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | tr '[:upper:]' '[:lower:]')"
+            [[ "$actual" == "$expected" ]] || { echo "::error::Signing identity mismatch for $variant"; exit 1; }
+            echo "Verified persistent signing identity for $variant"
+          done
       - uses: actions/upload-artifact@v4
         with:
-          name: GPTWake-lite-debug
-          path: app/build/outputs/apk/lite/debug/app-lite-debug.apk
+          name: GPTWake-lite-signed
+          path: dist/GPTWake-lite.apk
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: GPTWake-offline-arm64-debug
-          path: app/build/outputs/apk/offline/debug/app-offline-debug.apk
+          name: GPTWake-offline-arm64-signed
+          path: dist/GPTWake-offline.apk
           if-no-files-found: error

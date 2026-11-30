@@ -56,7 +56,7 @@ public class MainActivity extends Activity {
   if(controller!=null)controller.setSystemBarsAppearance(dark?0:WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
   LinearLayout header=column();header.setPadding(dp(20),dp(16),dp(20),dp(12));root.addView(header);
   TextView brand=label("GPT Wake",28,text,true);header.addView(brand);
-  header.addView(label("VOICE SHORTCUT  •  "+(BuildConfig.OFFLINE_ENGINE?"OFFLINE":"LITE")+"  •  v2.0",11,muted,true));
+  header.addView(label("VOICE SHORTCUT  •  "+(BuildConfig.OFFLINE_ENGINE?"OFFLINE":"LITE")+"  •  v"+BuildConfig.VERSION_NAME,11,muted,true));
   FrameLayout content=new FrameLayout(this);root.addView(content,new LinearLayout.LayoutParams(-1,0,1));
   for(int i=0;i<3;i++){
    ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);
