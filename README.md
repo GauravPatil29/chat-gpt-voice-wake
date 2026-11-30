@@ -1,4 +1,4 @@
-# GPT Wake 1.7 — experimental Android prototype
+# GPT Wake 1.8 — experimental Android prototype
 
 Android 12+, on-device speech recognition, ChatGPT selected as default digital assistant, and Shizuku (v11+ service, preferably current release). The user verified `adb shell input keyevent 219` opens ChatGPT on their OxygenOS phone; direct voiceinteraction commands and earlier activity/overlay attempts did not work.
 
@@ -24,3 +24,6 @@ Android recognition remains the default. Optional experimental Vosk English gram
 
 ## v1.7
 Two mutually exclusive APK variants (same application ID): Lite uses the device-validated Android recognition path with no Vosk native library or model; Offline (arm64-v8a) includes the English model, uses full-vocabulary recognition rather than a forced wake grammar, and retains Android fallback. Unknown words still cannot be guaranteed. Battery saver uses longer restart gaps; separate optional screen-off pause is off by default. Screen-off/locked assistant requests still produce a notification, never bypass the lock screen. Session statistics report approximate recognition-ready time, wakes, key dispatches, errors and device-wide net charge-counter discharge when available; this is not app-attributed energy. Compare similar unplugged sessions with different settings. Shizuku recovery requires the manager to be running and authorized; start/re-authorize manually after reboot if necessary. CI runs lint for both variants and checks packaged model/native assets. Native assistant key service unchanged. Device acceptance and battery benchmark pending.
+
+## v1.8
+Optional alternative spellings for custom wake names, Android recognition locale (for example en-IN), and final-result-only matching. Offline model remains English and does not learn new words. After the configured voice cooldown, defer capture while Android reports active unsilenced recordings, bounded to five additional minutes; other-app recording visibility is restricted and this is best effort, not proof of ChatGPT session state. Lite excludes model dependency as well as native libraries. Copyable session statistics and automated phrase matcher tests for both variants. Hardware DSP hotword recognition, unattended Shizuku startup after reboot and secure-lock assistant launch remain platform constraints. Device measurements and acceptance testing required. No new permissions.

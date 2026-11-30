@@ -14,14 +14,14 @@ final class OfflineWakeEngine {
  interface Events { void ready(); void detected(); void failed(String detail); }
  private final Handler main=new Handler(Looper.getMainLooper());
  private final Context context;
- private final String phrase;
+ private final PhraseMatcher matcher;
  private final Events events;
  private Model model;
  private Recognizer recognizer;
  private SpeechService speech;
  private boolean closed;
- OfflineWakeEngine(Context context,String phrase,Events events){
-  this.context=context.getApplicationContext();this.phrase=phrase;this.events=events;
+ OfflineWakeEngine(Context context,PhraseMatcher matcher,Events events){
+  this.context=context.getApplicationContext();this.matcher=matcher;this.events=events;
  }
  void start(){
   try{
@@ -47,7 +47,7 @@ final class OfflineWakeEngine {
  }
  private void check(String json){main.post(()->{
   if(closed)return;
-  try{if((" "+WakeService.normalize(new JSONObject(json).optString("text"))+" ").contains(" "+phrase+" "))events.detected();}
+  try{if(matcher.matches(new JSONObject(json).optString("text")))events.detected();}
   catch(Exception ignored){}
  });}
  private void fail(String detail){if(!closed)events.failed(detail);}

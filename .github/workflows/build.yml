@@ -17,7 +17,7 @@ jobs:
         with:
           gradle-version: '8.9'
       - name: Compile both variants and run lint
-        run: gradle --no-daemon assembleLiteDebug assembleOfflineDebug lintLiteDebug lintOfflineDebug
+        run: gradle --no-daemon assembleLiteDebug assembleOfflineDebug lintLiteDebug lintOfflineDebug testLiteDebugUnitTest testOfflineDebugUnitTest
       - name: Publish lint reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -32,7 +32,7 @@ jobs:
           lite='app/build/outputs/apk/lite/debug/app-lite-debug.apk'
           offline='app/build/outputs/apk/offline/debug/app-offline-debug.apk'
           with zipfile.ZipFile(lite) as z:
-              assert not any('libvosk.so' in n for n in z.namelist()), 'Lite includes Vosk'
+              assert not any('libvosk.so' in n or n.startswith('assets/model-en-us/') for n in z.namelist()), 'Lite includes Vosk/model'
           with zipfile.ZipFile(offline) as z:
               names=z.namelist()
               assert any(n.endswith('/libvosk.so') for n in names), 'Offline native library absent'
