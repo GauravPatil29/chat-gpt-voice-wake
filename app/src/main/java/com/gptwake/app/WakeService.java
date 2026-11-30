@@ -80,10 +80,15 @@ public class WakeService extends Service {
   if(assist==null){log("ChatGPT not installed or no exported activity");nm().notify(2,notification("ChatGPT unavailable",false,ui()));schedule(COOLDOWN);return;}
   nm().cancel(2);
   status("Paused for ChatGPT voice; resumes in 30 seconds");schedule(VOICE_GRACE);
-  if(!Settings.canDrawOverlays(this)){log("Overlay permission absent");requestLaunch(assist);return;}
   if(getSystemService(KeyguardManager.class).isKeyguardLocked()||!getSystemService(PowerManager.class).isInteractive()){
    log("Screen locked or off; using notification");fallback(assist);return;
   }
+  if(WakeAccessibilityService.connected()){
+   log("Accessibility launcher connected");
+   if(WakeAccessibilityService.launch(assist)){log("Accessibility launch request accepted; foreground unverified");fallback(assist);return;}
+   log("Accessibility launch failed; trying overlay");
+  }
+  if(!Settings.canDrawOverlays(this)){log("Overlay permission absent");requestLaunch(assist);return;}
   try{
    removeOverlay();
    Button button=new Button(this);button.setText("Opening ChatGPT — tap if needed");button.setAllCaps(false);
