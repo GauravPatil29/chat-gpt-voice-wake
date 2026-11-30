@@ -1,5 +1,10 @@
 plugins { id 'com.android.application' }
 android { namespace 'com.gptwake.app'; compileSdk 35
- defaultConfig { applicationId 'com.gptwake.app'; minSdk 31; targetSdk 35; versionCode 5; versionName '1.4' }
+ defaultConfig { applicationId 'com.gptwake.app'; minSdk 31; targetSdk 35; versionCode 6; versionName '1.5' }
+ buildFeatures { aidl true }
  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+dependencies {
+ implementation 'dev.rikka.shizuku:api:13.1.5'
+ implementation 'dev.rikka.shizuku:provider:13.1.5'
 }

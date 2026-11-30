@@ -1,18 +1,20 @@
-# GPT Wake — experimental Android prototype
+# GPT Wake 1.5 — experimental Android prototype
 
-Requires Android 12+, installed on-device speech recognition and ChatGPT. Default phrase: Hey Jarvis. No network permission or API key in this app. Android's recognition provider is separate. Uses repeated speech recognition sessions, not a dedicated low-power hotword engine; battery use and detection gaps are expected. Android can block background activity starts; tap the detection notification in that case. Voice-mode launch is not guaranteed: the app tries a package-scoped voice command and falls back to opening ChatGPT. v1.1: persistent listening, optional display-over-other-apps permission for background launch eligibility, notification fallback, 30-second microphone grace period after launch, 5-second test cooldown, retry backoff and local diagnostic events (no audio or transcripts). Grant overlay access explicitly in the app settings. Launch requests may still be blocked by Android or OxygenOS; lock-screen bypass and boot restart are not implemented. Android 17 v1.0 foreground and background detection were reported working; v1.1 device testing is pending.
+Android 12+, on-device speech recognition, ChatGPT selected as default digital assistant, and Shizuku (v11+ service, preferably current release). The user verified `adb shell input keyevent 219` opens ChatGPT on their OxygenOS phone; direct voiceinteraction commands and earlier activity/overlay attempts did not work.
+
+## Setup
+1. Install Shizuku from its official store or GitHub release and start it with wireless debugging.
+2. Install GPT Wake and tap Authorize Shizuku. Approve the request in Shizuku.
+3. Confirm Authorized (UID 2000 for ADB mode). Select ChatGPT as Android's default assistant.
+4. Test assistant launch, then start listening and speak the configured phrase after minimizing GPT Wake.
+
+No Accessibility Service or overlay permission. The Shizuku UserService exposes only the fixed assistant key command, no arbitrary command input. Shizuku authorization is explicit and revocable. The app does not store audio/transcripts. The recognition provider is separate. Shizuku normally needs restarting after reboot in non-root mode.
+
+## Behavior
+Repeated on-device recognition sessions, microphone release and 750 ms delay before key dispatch, bounded UserService bind/command timeouts, 30-second voice grace period on successful dispatch, error backoff and notification fallback on errors or locked/off screen. Exit code zero verifies command completion, not actual assistant UI. Locked screen is not bypassed. Fallback opens the regular ChatGPT app on tap. Microphone contention handling is heuristic. No automatic boot start.
 
 ## Build
-Install JDK 17, Android SDK platform 35/build tools 35.0.0 and Gradle 8.9. Set ANDROID_HOME and run `gradle assembleDebug`. Output: `app/build/outputs/apk/debug/app-debug.apk`. Alternatively upload this directory to a GitHub repository and run the included Build Android APK workflow, then download its artifact. Debug APK is for testing, not production distribution.
+JDK 17, Android SDK 35/build tools 35.0.0, Gradle 8.9. Run `gradle assembleDebug` or download GPTWake-debug artifact from GitHub Actions. Shizuku API/provider 13.1.5, AIDL enabled. Debug APK is for testing; different signing keys may require uninstall/reinstall.
 
-## Manual test checklist
-Grant microphone and notifications, test a phrase, verify nonmatching speech does not trigger, test stop, deny permissions, test with ChatGPT absent, test screen off and locked, test battery consumption, test notification fallback, and test repeated start/stop. For v1.1 also test two or more background wake detections, overlay permission denied/granted, voice sessions longer than 30 seconds, and stop during cooldown. Microphone contention handling is heuristic, not a guarantee of exclusive microphone access.
-
-## v1.2
-When unlocked and overlay access is granted, show a temporary visible, tappable overlay before requesting ChatGPT launch. Resolve exported VOICE_COMMAND or ASSIST activities, otherwise use the launcher. Keep notification fallback because Android may silently deny activity starts. No private ChatGPT entry points or lock-screen bypass. Device validation pending.
-
-## v1.3
-Optional accessibility service launches the resolved ChatGPT activity from an Android system-bound service. Enable manually in Accessibility settings. No screen retrieval or gesture injection. Locked screens retain notification fallback. This is not a privileged invocation of VoiceInteractionService; voice mode and background behavior require device testing.
-
-## v1.4
-Prefer the public package-scoped ASSIST activity from the optional accessibility launcher. Fall back to the resolved voice command or launcher if unavailable or an exception occurs. Delay notification fallback by four seconds on accepted accessibility launch requests. Test launch stops recognition to release the microphone. Android does not expose privileged voice session invocation to ordinary third-party apps; actual voice mode and background launch remain device-dependent.
+## Device acceptance checklist
+Verify install with Play Protect enabled, Shizuku stopped/denied/granted/revoked, manual assistant test, background wake phrase, repeated wakes, microphone contention, locked/off screen fallback, Shizuku disconnection, stop during pending launch, and battery usage. Device validation pending.
