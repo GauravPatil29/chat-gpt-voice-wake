@@ -10,3 +10,6 @@ Grant microphone and notifications, test a phrase, verify nonmatching speech doe
 
 ## v1.2
 When unlocked and overlay access is granted, show a temporary visible, tappable overlay before requesting ChatGPT launch. Resolve exported VOICE_COMMAND or ASSIST activities, otherwise use the launcher. Keep notification fallback because Android may silently deny activity starts. No private ChatGPT entry points or lock-screen bypass. Device validation pending.
+
+## v1.3
+Optional accessibility service launches the resolved ChatGPT activity from an Android system-bound service. Enable manually in Accessibility settings. No screen retrieval or gesture injection. Locked screens retain notification fallback. This is not a privileged invocation of VoiceInteractionService; voice mode and background behavior require device testing.
