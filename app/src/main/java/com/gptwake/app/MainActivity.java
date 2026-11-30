@@ -14,7 +14,7 @@ public class MainActivity extends Activity {
  EditText phrase; TextView status; SharedPreferences prefs;
  private boolean test;
  private SeekBar cooldown;
- private Switch eco,offline;
+ private Switch eco,offline,pauseScreen;
  private final Runnable updateStatus=new Runnable(){public void run(){refresh();handler.postDelayed(this,2000);}};
  private AssistantLauncher assistant;
  private final Handler handler=new Handler(Looper.getMainLooper());
@@ -24,12 +24,13 @@ public class MainActivity extends Activity {
  @Override public void onCreate(Bundle b){
   if((getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)==Configuration.UI_MODE_NIGHT_NO)setTheme(android.R.style.Theme_Material_Light_NoActionBar);
   super.onCreate(b);prefs=getSharedPreferences("wake",0);assistant=new AssistantLauncher(this);
-  LinearLayout l=new LinearLayout(this);l.setOrientation(1);int p=(int)(24*getResources().getDisplayMetrics().density);l.setPadding(p,p,p,p);ScrollView s=new ScrollView(this);s.addView(l);setContentView(s);
-  TextView title=new TextView(this);title.setText("GPT Wake 1.6");title.setTextSize(32);title.setTypeface(null,android.graphics.Typeface.BOLD);l.addView(title);status=new TextView(this);l.addView(status);
+  LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);int p=(int)(24*getResources().getDisplayMetrics().density);l.setPadding(p,p,p,p);ScrollView s=new ScrollView(this);s.addView(l);setContentView(s);
+  TextView title=new TextView(this);title.setText("GPT Wake 1.7");title.setTextSize(32);title.setTypeface(null,android.graphics.Typeface.BOLD);l.addView(title);status=new TextView(this);l.addView(status);
   phrase=new EditText(this);phrase.setSingleLine();phrase.setHint("Wake phrase");phrase.setText(prefs.getString("phrase","Hey Jarvis"));l.addView(phrase);
   section(l,"Wake detection");
-  offline=new Switch(this);offline.setText("Offline English wake engine (experimental)");offline.setChecked(WakeSettings.vosk(prefs));l.addView(offline);
-  eco=new Switch(this);eco.setText("Battery saver — pause when screen off");eco.setChecked(WakeSettings.eco(prefs));l.addView(eco);
+  offline=new Switch(this);offline.setText("Offline English wake engine (experimental)");offline.setChecked(BuildConfig.OFFLINE_ENGINE && WakeSettings.vosk(prefs));offline.setEnabled(BuildConfig.OFFLINE_ENGINE);if(!BuildConfig.OFFLINE_ENGINE)offline.setText("Offline engine available in separate offline APK");l.addView(offline);
+  eco=new Switch(this);eco.setText("Battery saver — reduce recognition restart frequency");eco.setChecked(WakeSettings.eco(prefs));l.addView(eco);
+  pauseScreen=new Switch(this);pauseScreen.setText("Pause listening when screen is off (optional)");pauseScreen.setChecked(prefs.getBoolean("pause_screen",false));l.addView(pauseScreen);
   TextView cooldownLabel=new TextView(this);cooldownLabel.setText("Voice cooldown: "+WakeSettings.grace(prefs)+" seconds");l.addView(cooldownLabel);
   cooldown=new SeekBar(this);cooldown.setMax(170);cooldown.setProgress(WakeSettings.grace(prefs)-10);l.addView(cooldown);
   cooldown.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar b,int v,boolean fromUser){cooldownLabel.setText("Voice cooldown: "+(v+10)+" seconds");}public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){}});
@@ -45,32 +46,33 @@ public class MainActivity extends Activity {
   });
   section(l,"Listening controls");
   add(l,"Start listening",()->start(false));add(l,"Test phrase (no launch)",()->start(true));
-  add(l,"Stop listening",()->{handler.removeCallbacksAndMessages(null);assistant.cancel();stopService(new Intent(this,WakeService.class));refresh();});
+  add(l,"Stop listening",()->{handler.removeCallbacksAndMessages(null);assistant.cancel();stopService(new Intent(this,WakeService.class));handler.post(updateStatus);});
   section(l,"Troubleshooting");
   add(l,"View diagnostic logs",()->{String logs=prefs.getString("diagnostics","No events yet");new AlertDialog.Builder(this).setTitle("Diagnostic logs").setMessage(logs).setPositiveButton("Close",null).setNeutralButton("Copy",(d,w)->((ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("GPT Wake logs",logs))).show();});
+  add(l,"Battery and session statistics",()->new AlertDialog.Builder(this).setTitle("Battery and session statistics").setMessage(SessionStats.describe(this)).setPositiveButton("Close",null).show());
   add(l,"Digital assistant settings",()->open(Settings.ACTION_VOICE_INPUT_SETTINGS));
   add(l,"Battery optimization settings",()->open(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
   add(l,"Open ChatGPT",()->openPackage("com.openai.chatgpt"));
-  TextView note=new TextView(this);note.setText("Start Shizuku via wireless debugging and authorize GPT Wake. Keep ChatGPT as default assistant. Only KEYCODE_ASSIST (219) is sent. Listening pauses for your configured cooldown after dispatch. Settings apply on next Start listening. Offline English uses a bundled Vosk model; Android recognition is the default. No overlay or accessibility access. Locked/off screen uses notification fallback.");l.addView(note);
+  TextView note=new TextView(this);note.setText("Start Shizuku via wireless debugging and authorize GPT Wake. Keep ChatGPT as default assistant. Only KEYCODE_ASSIST (219) is sent. Listening pauses for your configured cooldown after dispatch. Settings apply on next Start listening. Offline APK includes Vosk; lightweight APK uses Android recognition. Battery saver may introduce detection gaps. Screen-off pause is separate. No overlay or accessibility access. Locked/off screen uses notification fallback.");l.addView(note);
   Shizuku.addRequestPermissionResultListener(permissionListener);Shizuku.addBinderReceivedListener(received);Shizuku.addBinderDeadListener(dead);refresh();
  }
  void section(LinearLayout l,String label){TextView t=new TextView(this);t.setText(label);t.setTextSize(19);t.setTypeface(null,android.graphics.Typeface.BOLD);t.setPadding(0,24,0,8);l.addView(t);}
  void add(LinearLayout l,String t,Runnable r){Button b=new Button(this);b.setText(t);b.setOnClickListener(v->r.run());l.addView(b);}
- void open(String a){try{startActivity(new Intent(a));}catch(Exception e){Toast.makeText(this,"Setting unavailable",0).show();}}
- void openPackage(String pkg){Intent i=getPackageManager().getLaunchIntentForPackage(pkg);if(i!=null)startActivity(i);else Toast.makeText(this,"Application unavailable",1).show();}
+ void open(String a){try{startActivity(new Intent(a));}catch(Exception e){Toast.makeText(this,"Setting unavailable",Toast.LENGTH_SHORT).show();}}
+ void openPackage(String pkg){Intent i=getPackageManager().getLaunchIntentForPackage(pkg);if(i!=null)startActivity(i);else Toast.makeText(this,"Application unavailable",Toast.LENGTH_LONG).show();}
  void authorize(){
   try{
-   if(!Shizuku.pingBinder()){Toast.makeText(this,"Start Shizuku first",1).show();return;}
-   if(Shizuku.isPreV11()){Toast.makeText(this,"Update Shizuku",1).show();return;}
+   if(!Shizuku.pingBinder()){Toast.makeText(this,"Start Shizuku first",Toast.LENGTH_LONG).show();return;}
+   if(Shizuku.isPreV11()){Toast.makeText(this,"Update Shizuku",Toast.LENGTH_LONG).show();return;}
    if(AssistantLauncher.ready()){refresh();return;}
-   if(Shizuku.shouldShowRequestPermissionRationale()){Toast.makeText(this,"Enable GPT Wake in Shizuku authorized applications",1).show();return;}
+   if(Shizuku.shouldShowRequestPermissionRationale()){Toast.makeText(this,"Enable GPT Wake in Shizuku authorized applications",Toast.LENGTH_LONG).show();return;}
    Shizuku.requestPermission(42);
-  }catch(RuntimeException e){Toast.makeText(this,"Shizuku unavailable",1).show();}
+  }catch(RuntimeException e){Toast.makeText(this,"Shizuku unavailable",Toast.LENGTH_LONG).show();}
  }
  @Override protected void onResume(){super.onResume();handler.removeCallbacks(updateStatus);handler.post(updateStatus);}
  @Override protected void onPause(){handler.removeCallbacks(updateStatus);super.onPause();}
  void refresh(){if(status!=null)status.setText((SpeechRecognizer.isOnDeviceRecognitionAvailable(this)?"On-device recognition available":"On-device recognition unavailable")+"\nShizuku: "+AssistantLauncher.status()+"\nListener: "+(WakeService.running?prefs.getString("service_status","Starting"):"Stopped"));}
- void start(boolean t){test=t;String q=phrase.getText().toString().trim();if(q.isEmpty()){phrase.setError("Enter a phrase");return;}prefs.edit().putString("phrase",q).putInt("grace_seconds",cooldown.getProgress()+10).putBoolean("eco",eco.isChecked()).putBoolean("vosk",offline.isChecked()).apply();if(!offline.isChecked()&&!SpeechRecognizer.isOnDeviceRecognitionAvailable(this)){refresh();return;}if(!t&&!AssistantLauncher.ready()){Toast.makeText(this,"Authorize Shizuku first",1).show();return;}if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},1);return;}if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},2);return;}try{startForegroundService(new Intent(this,WakeService.class).putExtra("test",test));status.setText("Listening requested; check service notification");}catch(Exception e){status.setText("Could not start: "+e.getMessage());}}
+ void start(boolean t){test=t;String q=phrase.getText().toString().trim();if(q.isEmpty()){phrase.setError("Enter a phrase");return;}prefs.edit().putString("phrase",q).putInt("grace_seconds",cooldown.getProgress()+10).putBoolean("eco",eco.isChecked()).putBoolean("vosk",offline.isChecked()).putBoolean("pause_screen",pauseScreen.isChecked()).apply();if(!offline.isChecked()&&!SpeechRecognizer.isOnDeviceRecognitionAvailable(this)){refresh();return;}if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},1);return;}if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},2);return;}try{startForegroundService(new Intent(this,WakeService.class).putExtra("test",test));status.setText("Listening requested; check service notification");}catch(Exception e){status.setText("Could not start: "+e.getMessage());}}
  @Override public void onRequestPermissionsResult(int r,String[] p,int[] g){super.onRequestPermissionsResult(r,p,g);if(g.length>0&&g[0]==PackageManager.PERMISSION_GRANTED)start(test);else status.setText("Permission denied; enable it in app settings.");}
  @Override protected void onDestroy(){handler.removeCallbacksAndMessages(null);assistant.cancel();Shizuku.removeRequestPermissionResultListener(permissionListener);Shizuku.removeBinderReceivedListener(received);Shizuku.removeBinderDeadListener(dead);super.onDestroy();}
 }

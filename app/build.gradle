@@ -1,12 +1,17 @@
 plugins { id 'com.android.application' }
 android { namespace 'com.gptwake.app'; compileSdk 35
- defaultConfig { applicationId 'com.gptwake.app'; minSdk 31; targetSdk 35; versionCode 7; versionName '1.6' }
- buildFeatures { aidl true }
+ defaultConfig { applicationId 'com.gptwake.app'; minSdk 31; targetSdk 35; versionCode 8; versionName '1.7' }
+ buildFeatures { aidl true; buildConfig true }
+ flavorDimensions 'engine'
+ productFlavors {
+  lite { dimension 'engine'; buildConfigField 'boolean', 'OFFLINE_ENGINE', 'false' }
+  offline { dimension 'engine'; buildConfigField 'boolean', 'OFFLINE_ENGINE', 'true'; ndk { abiFilters 'arm64-v8a' } }
+ }
  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
 dependencies {
- implementation 'net.java.dev.jna:jna:5.18.1@aar'
- implementation 'com.alphacephei:vosk-android:0.3.75@aar'
+ offlineImplementation 'net.java.dev.jna:jna:5.18.1@aar'
+ offlineImplementation 'com.alphacephei:vosk-android:0.3.75@aar'
  implementation 'com.alphacephei:vosk-model-en:0.3.75'
  implementation 'dev.rikka.shizuku:api:13.1.5'
  implementation 'dev.rikka.shizuku:provider:13.1.5'

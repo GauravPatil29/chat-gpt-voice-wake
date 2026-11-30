@@ -16,9 +16,35 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - run: gradle --no-daemon assembleDebug lintDebug
+      - name: Compile both variants and run lint
+        run: gradle --no-daemon assembleLiteDebug assembleOfflineDebug lintLiteDebug lintOfflineDebug
+      - name: Publish lint reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: GPTWake-lint
+          path: app/build/reports/lint-results-*
+          if-no-files-found: warn
+      - name: Verify APK contents
+        run: |
+          python3 - <<'PY'
+          import zipfile
+          lite='app/build/outputs/apk/lite/debug/app-lite-debug.apk'
+          offline='app/build/outputs/apk/offline/debug/app-offline-debug.apk'
+          with zipfile.ZipFile(lite) as z:
+              assert not any('libvosk.so' in n for n in z.namelist()), 'Lite includes Vosk'
+          with zipfile.ZipFile(offline) as z:
+              names=z.namelist()
+              assert any(n.endswith('/libvosk.so') for n in names), 'Offline native library absent'
+              assert any(n.startswith('assets/model-en-us/') for n in names), 'English model assets absent'
+          PY
       - uses: actions/upload-artifact@v4
         with:
-          name: GPTWake-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: GPTWake-lite-debug
+          path: app/build/outputs/apk/lite/debug/app-lite-debug.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GPTWake-offline-arm64-debug
+          path: app/build/outputs/apk/offline/debug/app-offline-debug.apk
           if-no-files-found: error
