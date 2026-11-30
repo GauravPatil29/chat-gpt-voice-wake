@@ -51,9 +51,6 @@ public class MainActivity extends Activity {
    android.graphics.Insets bars=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());
    view.setPadding(bars.left,bars.top,bars.right,bars.bottom);return insets;
   });
-  getWindow().setStatusBarColor(bg);getWindow().setNavigationBarColor(bg);
-  WindowInsetsController controller=getWindow().getInsetsController();
-  if(controller!=null)controller.setSystemBarsAppearance(dark?0:WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
   LinearLayout header=column();header.setPadding(dp(20),dp(16),dp(20),dp(12));root.addView(header);
   TextView brand=label("GPT Wake",28,text,true);header.addView(brand);
   header.addView(label("VOICE SHORTCUT  •  "+(BuildConfig.OFFLINE_ENGINE?"OFFLINE":"LITE")+"  •  v"+BuildConfig.VERSION_NAME,11,muted,true));
@@ -66,7 +63,22 @@ public class MainActivity extends Activity {
   LinearLayout nav=new LinearLayout(this);nav.setOrientation(LinearLayout.HORIZONTAL);nav.setPadding(dp(12),dp(6),dp(12),dp(10));nav.setBackgroundColor(surface);
   String[] names={"Home","Settings","Diagnostics"};
   for(int i=0;i<3;i++){final int index=i;Button tab=button(names[i],false,()->show(index));tabs[i]=tab;LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(52),1);lp.setMargins(dp(3),0,dp(3),0);nav.addView(tab,lp);}
-  root.addView(nav);setContentView(root);root.requestApplyInsets();
+  root.addView(nav);
+  // The content/decor must exist before accessing a WindowInsetsController.
+  // Resolve from the attached view, not PhoneWindow (which can throw before decor creation).
+  root.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){
+   @Override public void onViewAttachedToWindow(View v){
+    v.removeOnAttachStateChangeListener(this);
+    WindowInsetsController controller=v.getWindowInsetsController();
+    if(controller!=null){
+     int mask=WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+     controller.setSystemBarsAppearance(dark?0:mask,mask);
+    }
+    v.requestApplyInsets();
+   }
+   @Override public void onViewDetachedFromWindow(View v){}
+  });
+  setContentView(root);
   show(b==null?0:b.getInt("tab",0));
   Shizuku.addRequestPermissionResultListener(permissionListener);Shizuku.addBinderReceivedListener(received);Shizuku.addBinderDeadListener(dead);refresh();
  }

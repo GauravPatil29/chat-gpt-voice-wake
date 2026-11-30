@@ -1,4 +1,4 @@
-# GPT Wake 2.0.2 — experimental Android prototype
+# GPT Wake 2.0.3 — experimental Android prototype
 
 Android 12+, on-device speech recognition, ChatGPT selected as default digital assistant, and Shizuku (v11+ service, preferably current release). The user verified `adb shell input keyevent 219` opens ChatGPT on their OxygenOS phone; direct voiceinteraction commands and earlier activity/overlay attempts did not work.
 
@@ -41,3 +41,6 @@ Historical CI artifacts used ephemeral debug signing keys. The main workflow now
 
 ## v2.0.2 — offline model packaging repair
 Inspection of the actual v2.0.1 APK showed only README and UUID in model assets; all acoustic and graph data were absent. Replace the incomplete dependency with the official Apache-2.0 small US English model (https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip), prepared exclusively in the Offline flavor with python3 scripts/prepare-offline-model.py. CI validates named files and minimum model payload before signing. The archive hash is logged and included in SOURCE.txt (not an independently pinned upstream checksum). Local builds must run the preparation script before building Offline. Model extraction uses a fresh versioned cache path and a shared worker, checks required files and catches initialization exceptions and linkage failures; timeout or failure falls back to Android. Same application ID and permanent signing pipeline, version code 13. No device crash trace yet, so the packaging repair is not proof that an immediate Activity launch crash is fixed. Test installation over v2.0.1, opening Home, starting Android engine, enabling Vosk, first initialization, stopping and restarting. If launch still crashes, capture adb logcat -b crash -d and inspect the stack trace.
+
+## v2.0.3 — confirmed startup crash repair
+Device logcat on 2026-11-30 repeatedly reports NullPointerException in PhoneWindow.getInsetsController, called by MainActivity.onCreate:55 before content/decor creation. Both variants share this code. System bar appearance is now applied from the root view's attach callback using its nullable controller; no access to the window controller before decor creation. The Offline model fix and persistent signing are unchanged. Version code 14. Device launch and upgrade tests are pending.
