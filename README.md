@@ -1,4 +1,4 @@
-# GPT Wake 2.0.3 — experimental Android prototype
+# GPT Wake 2.0.4 — experimental Android prototype
 
 Android 12+, on-device speech recognition, ChatGPT selected as default digital assistant, and Shizuku (v11+ service, preferably current release). The user verified `adb shell input keyevent 219` opens ChatGPT on their OxygenOS phone; direct voiceinteraction commands and earlier activity/overlay attempts did not work.
 
@@ -44,3 +44,6 @@ Inspection of the actual v2.0.1 APK showed only README and UUID in model assets;
 
 ## v2.0.3 — confirmed startup crash repair
 Device logcat on 2026-11-30 repeatedly reports NullPointerException in PhoneWindow.getInsetsController, called by MainActivity.onCreate:55 before content/decor creation. Both variants share this code. System bar appearance is now applied from the root view's attach callback using its nullable controller; no access to the window controller before decor creation. The Offline model fix and persistent signing are unchanged. Version code 14. Device launch and upgrade tests are pending.
+
+## v2.0.4 — Vosk wake recognition
+Respect the final-results-only setting in Offline mode. When disabled, accept exact matching partial hypotheses only after the same matching text persists across callbacks for at least 300 ms; final matches still trigger immediately. Narrow built-in Offline-only alternatives for the primary phrase Hey Jarvis: hey jervis and hey jar ves. Custom names use user-configured aliases, no broad fuzzy matching or forced grammar. Diagnostics > Test wake phrase displays the most recent nonempty Vosk hypothesis in the Home status while testing, in memory only, cleared when the service stops or restarts; no audio/transcript persistence or upload. Test mode explicitly indicates no assistant launch. Reinstates the Offline startup timeout and exception fallback missing from the latest service source. Same signing identity, version code 15. Recognition accuracy and false trigger rate require physical-device testing; these alternatives are plausible, not device-observed transcriptions.

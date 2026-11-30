@@ -8,6 +8,8 @@ import java.util.*;
 
 public class WakeService extends Service {
  static boolean running;
+ static boolean testing;
+ static String testHeard="";
  private final Handler handler=new Handler(Looper.getMainLooper());
  private SpeechRecognizer recognizer;
  private OfflineWakeEngine offline;
@@ -53,7 +55,7 @@ public class WakeService extends Service {
   nm().createNotificationChannel(new NotificationChannel(EVENTS,"Wake events",NotificationManager.IMPORTANCE_DEFAULT));
   nm().cancel(EVENT_ID);
   startForeground(FOREGROUND_ID,notification("Wake listener active — tap to manage or stop",true,ui()));
-  active=false;handler.removeCallbacksAndMessages(null);launchHandler.removeCallbacksAndMessages(null);if(assistant!=null)assistant.cancel();assistant=new AssistantLauncher(this);release();test=i.getBooleanExtra("test",false);
+  active=false;handler.removeCallbacksAndMessages(null);launchHandler.removeCallbacksAndMessages(null);if(assistant!=null)assistant.cancel();assistant=new AssistantLauncher(this);release();test=i.getBooleanExtra("test",false);testing=test;testHeard="";
   android.content.SharedPreferences prefs=getSharedPreferences("wake",0);
   phrase=normalize(prefs.getString("phrase","Hey Jarvis"));matcher=new PhraseMatcher(phrase,prefs.getString("aliases",""));language=prefs.getString("recognition_language","");finalOnly=prefs.getBoolean("final_only",false);waitAudio=false;audioWaitUntil=0;
   graceSeconds=WakeSettings.grace(prefs);eco=WakeSettings.eco(prefs);preferOffline=BuildConfig.OFFLINE_ENGINE&&WakeSettings.vosk(prefs);pauseScreen=prefs.getBoolean("pause_screen",false);waitingScreen=false;waitingShizuku=false;lastStatus="";if(stats!=null)stats.finish();stats=new SessionStats(this,preferOffline?"Vosk":"Android",eco);
@@ -71,11 +73,14 @@ public class WakeService extends Service {
   if(waitAudio&&SystemClock.elapsedRealtime()<audioWaitUntil&&otherRecording()){status("Waiting for microphone availability");schedule(2000);return;}waitAudio=false;
   if(preferOffline){
    status("Preparing offline English wake engine");
-   offline=new OfflineWakeEngine(this,matcher,new OfflineWakeEngine.Events(){
+   offline=new OfflineWakeEngine(this,PhraseMatcher.offline(phrase,getSharedPreferences("wake",0).getString("aliases","")),finalOnly,new OfflineWakeEngine.Events(){
+    public void heard(String words){if(test&&active&&token==generation)testHeard=words;}
     public void ready(){if(active&&token==generation){if(stats!=null)stats.mic(true);errors=0;status("Listening — offline English");}}
     public void detected(){if(active&&token==generation)trigger();}
     public void failed(String detail){if(active&&token==generation){log(detail+"; using Android engine for this session");preferOffline=false;getSharedPreferences("wake",0).edit().putString("active_engine","Android on-device (fallback)").apply();if(stats!=null)stats.fallback();release();schedule(500);}}
-   });offline.start();monitorRecognition(token);return;
+   });try{offline.start();}catch(RuntimeException|LinkageError e){log("Offline startup failed: "+e.getClass().getSimpleName());preferOffline=false;getSharedPreferences("wake",0).edit().putString("active_engine","Android on-device (fallback)").apply();if(stats!=null)stats.fallback();release();schedule(500);return;}
+   handler.postDelayed(()->{if(active&&generation==token&&lastStatus.startsWith("Preparing offline")){log("Offline initialization timed out; Android fallback");preferOffline=false;getSharedPreferences("wake",0).edit().putString("active_engine","Android on-device (fallback)").apply();if(stats!=null)stats.fallback();release();schedule(500);}},120000);
+   monitorRecognition(token);return;
   }
   try{
    recognizer=SpeechRecognizer.createOnDeviceSpeechRecognizer(this);
@@ -146,5 +151,5 @@ public class WakeService extends Service {
   PendingIntent action=i==null?ui():PendingIntent.getActivity(this,2,i,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
   try{nm().notify(EVENT_ID,notification(i==null?"Assistant unavailable — check setup":"Assistant not opened — tap to open ChatGPT",false,action));}catch(SecurityException e){log("Optional fallback notification permission changed");}
  }
- @Override public void onDestroy(){active=false;running=false;handler.removeCallbacksAndMessages(null);launchHandler.removeCallbacksAndMessages(null);if(assistant!=null)assistant.cancel();release();getSystemService(android.media.AudioManager.class).unregisterAudioRecordingCallback(audioCallback);rikka.shizuku.Shizuku.removeBinderReceivedListener(binderReceived);rikka.shizuku.Shizuku.removeBinderDeadListener(binderDead);getSharedPreferences("wake",0).edit().putBoolean("service_active",false).putString("service_status","Stopped").apply();if(stats!=null){stats.finish();stats=null;}try{unregisterReceiver(screenReceiver);}catch(IllegalArgumentException ignored){}stopForeground(STOP_FOREGROUND_REMOVE);log("Listening stopped");super.onDestroy();}
+ @Override public void onDestroy(){active=false;running=false;testing=false;testHeard="";handler.removeCallbacksAndMessages(null);launchHandler.removeCallbacksAndMessages(null);if(assistant!=null)assistant.cancel();release();getSystemService(android.media.AudioManager.class).unregisterAudioRecordingCallback(audioCallback);rikka.shizuku.Shizuku.removeBinderReceivedListener(binderReceived);rikka.shizuku.Shizuku.removeBinderDeadListener(binderDead);getSharedPreferences("wake",0).edit().putBoolean("service_active",false).putString("service_status","Stopped").apply();if(stats!=null){stats.finish();stats=null;}try{unregisterReceiver(screenReceiver);}catch(IllegalArgumentException ignored){}stopForeground(STOP_FOREGROUND_REMOVE);log("Listening stopped");super.onDestroy();}
 }

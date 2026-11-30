@@ -1,6 +1,6 @@
 plugins { id 'com.android.application' }
 android { namespace 'com.gptwake.app'; compileSdk 35
- defaultConfig { applicationId 'com.gptwake.app'; minSdk 31; targetSdk 35; versionCode 14; versionName '2.0.3' }
+ defaultConfig { applicationId 'com.gptwake.app'; minSdk 31; targetSdk 35; versionCode 15; versionName '2.0.4' }
  buildFeatures { aidl true; buildConfig true }
  flavorDimensions 'engine'
  productFlavors {

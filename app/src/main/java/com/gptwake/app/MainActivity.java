@@ -121,7 +121,7 @@ public class MainActivity extends Activity {
   language=input(wake,"Recognition language","en-IN (optional)",prefs.getString("recognition_language",""));
   finalOnly=toggle(wake,"Final results only","May reduce false triggers at the cost of response time.",prefs.getBoolean("final_only",false));
   section(l,"Recognition & battery");LinearLayout engine=card(l);
-  offline=toggle(engine,"Vosk offline English",BuildConfig.OFFLINE_ENGINE?"Experimental local recognition with Android fallback.":"Available only in the Offline APK.",BuildConfig.OFFLINE_ENGINE&&WakeSettings.vosk(prefs));offline.setEnabled(BuildConfig.OFFLINE_ENGINE);
+  offline=toggle(engine,"Vosk offline English",BuildConfig.OFFLINE_ENGINE?"Experimental local recognition with Android fallback. Hey Jarvis also accepts hey jervis and hey jar ves.":"Available only in the Offline APK.",BuildConfig.OFFLINE_ENGINE&&WakeSettings.vosk(prefs));offline.setEnabled(BuildConfig.OFFLINE_ENGINE);
   eco=toggle(engine,"Battery saver","Longer recognition restart intervals may miss phrases.",WakeSettings.eco(prefs));
   pauseScreen=toggle(engine,"Pause when screen is off","Optional. Locked-screen assistant activation remains restricted.",prefs.getBoolean("pause_screen",false));
   space(engine,12);TextView seconds=label("Voice cooldown: "+WakeSettings.grace(prefs)+" seconds",16,text,true);engine.addView(seconds);
@@ -147,7 +147,7 @@ public class MainActivity extends Activity {
   action(d,"Battery & session statistics",false,()->report("Session statistics",SessionStats.describe(this)));
   section(l,"Device settings");LinearLayout system=card(l);
   action(system,"Digital assistant settings",false,()->open(Settings.ACTION_VOICE_INPUT_SETTINGS));action(system,"Battery optimization settings",false,()->open(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));action(system,"Open ChatGPT",false,()->openPackage("com.openai.chatgpt"));
-  LinearLayout about=card(l);about.addView(label("About GPT Wake",17,text,true));caption(about,"Local wake detection. Authorized Shizuku assistant key 219. No audio or speech transcripts stored. No overlay or Accessibility Service. Shizuku may need restarting after a reboot.");
+  LinearLayout about=card(l);about.addView(label("About GPT Wake",17,text,true));caption(about,"Local wake detection. Authorized Shizuku assistant key 219. Test mode displays the last Vosk hypothesis in memory only. No audio or speech transcripts stored. No overlay or Accessibility Service. Shizuku may need restarting after a reboot.");
  }
  private boolean saveSettings(){
   String q=phrase.getText().toString().trim();if(PhraseMatcher.normalize(q).isEmpty()){show(1);phrase.setError("Enter a wake phrase");return false;}
@@ -175,7 +175,7 @@ public class MainActivity extends Activity {
   boolean running=WakeService.running,ready=AssistantLauncher.ready();if(running)starting=false;
   String state=running?prefs.getString("service_status","Starting listener"):(starting?"Starting listener":"Stopped");
   listenerTitle.setText(running?(state.startsWith("Listening")?"Listening":"Listener active"):(starting?"Starting…":"Stopped"));
-  listenerDetail.setText(state);primary.setText(running||starting?"Stop listening":"Start listening");
+  listenerDetail.setText(state+(WakeService.testing?"\nTest mode — no assistant launch"+(WakeService.testHeard.isEmpty()?"":"\nLast heard: "+WakeService.testHeard):""));primary.setText(running||starting?"Stop listening":"Start listening");
   String activePhrase=running?prefs.getString("active_phrase",prefs.getString("phrase","Hey Jarvis")):prefs.getString("phrase","Hey Jarvis");phraseSummary.setText(activePhrase);
   engineSummary.setText(running?prefs.getString("active_engine","Android on-device"):(BuildConfig.OFFLINE_ENGINE&&WakeSettings.vosk(prefs)?"Vosk offline English":"Android on-device"));
   connection.setText(ready?"Shizuku authorized":"Shizuku needs attention");connection.setTextColor(ready?accent:text);
