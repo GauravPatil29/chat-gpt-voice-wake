@@ -105,11 +105,11 @@ final class NeuralWakeEngine {
    transducer.setEncoder(root+"encoder-epoch-12-avg-2-chunk-16-left-64.onnx");
    transducer.setDecoder(root+"decoder-epoch-12-avg-2-chunk-16-left-64.onnx");
    transducer.setJoiner(root+"joiner-epoch-12-avg-2-chunk-16-left-64.onnx");
-   cfg.setKeywordsFile(root+"keywords.txt");cfg.setKeywordsThreshold(threshold);cfg.setKeywordsScore(1.5f);cfg.setNumTrailingBlanks(2);
-   try{spotter=new KeywordSpotter(context.getAssets(),cfg);stream=spotter.createStream(phrases.getString(phrase));}
+   cfg.setKeywordsFile(root+"keyword-"+phrase.replace(" ","-")+".txt");cfg.setKeywordsThreshold(threshold);cfg.setKeywordsScore(1.5f);cfg.setNumTrailingBlanks(2);
+   try{spotter=new KeywordSpotter(context.getAssets(),cfg);stream=spotter.createStream("");}
    catch(Exception|LinkageError e){close();throw e;}
   }
-  public boolean accept(short[] pcm){float[] audio=new float[pcm.length];for(int i=0;i<pcm.length;i++)audio[i]=pcm[i]/32768f;stream.acceptWaveform(audio,16000);while(spotter.isReady(stream)){spotter.decode(stream);String hit=spotter.getResult(stream).getKeyword();if(hit!=null&&!hit.isEmpty()){spotter.reset(stream);return true;}}return false;}
+  public boolean accept(short[] pcm){float[] audio=new float[pcm.length];for(int i=0;i<pcm.length;i++)audio[i]=pcm[i]/32768f;stream.acceptWaveform(audio,16000);while(spotter.isReady(stream)){spotter.decode(stream);String hit=spotter.getResult(stream).getKeyword();if(hit!=null&&!hit.isEmpty()){spotter.reset(stream);if(phrase.equals(PhraseMatcher.normalize(hit)))return true;}}return false;}
   public void close(){if(stream!=null){stream.release();stream=null;}if(spotter!=null){spotter.release();spotter=null;}}
  }
 }

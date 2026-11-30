@@ -55,6 +55,8 @@ jobs:
               assert sum(i.file_size for i in z.infolist() if i.filename.startswith('assets/model-en-us/')) >= 20_000_000, 'Incomplete model payload'
               for p in ['oww/melspectrogram.onnx','oww/embedding_model.onnx','oww/hey_jarvis_v0.1.onnx','sherpa/encoder-epoch-12-avg-2-chunk-16-left-64.onnx','sherpa/decoder-epoch-12-avg-2-chunk-16-left-64.onnx','sherpa/joiner-epoch-12-avg-2-chunk-16-left-64.onnx','sherpa/phrases.json','sherpa/tokens.txt','NOTICE.txt']:
                   assert 'assets/kws/'+p in names, p
+              for phrase in ['hey-jarvis','hey-friday','hey-atlas','hey-nova','hello-computer','hey-computer']:
+                  assert 'assets/kws/sherpa/keyword-'+phrase+'.txt' in names
               assert 'lib/arm64-v8a/libsherpa-onnx-jni.so' in names
               assert 'lib/arm64-v8a/libonnxruntime.so' in names
           with zipfile.ZipFile(lite) as z:

@@ -40,7 +40,8 @@ def main():
             if any(x not in tokens or x=="<unk>" for x in pieces): raise ValueError("Unsupported phrase "+phrase)
             table[phrase]=" ".join(pieces)+" @"+phrase.upper().replace(" ","_")
         (target/"phrases.json").write_text(json.dumps(table,ensure_ascii=False),encoding="utf-8")
-        (target/"keywords.txt").write_text(table["hey jarvis"]+"\n",encoding="utf-8")
+        for phrase, encoded in table.items():
+            (target/("keyword-"+phrase.replace(" ","-")+".txt")).write_text(encoded+"\n",encoding="utf-8")
         (target/"bpe.model").unlink()
     (DEST/"NOTICE.txt").write_text("openWakeWord v0.5.1 pretrained models: CC BY-NC-SA 4.0; https://github.com/dscripka/openWakeWord ; https://creativecommons.org/licenses/by-nc-sa/4.0/\nSherpa-ONNX v2.0.3 and GigaSpeech KWS model: upstream https://github.com/k2-fsa/sherpa-onnx ; model https://github.com/k2-fsa/sherpa-onnx/releases/tag/kws-models\n",encoding="utf-8")
 if __name__=="__main__": main()
